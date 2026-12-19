@@ -1,8 +1,17 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import type { ChangeEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { Camera, Check, MapPin, X } from "lucide-react";
 import PlaceFilterBar from "../components/common/PlaceFilterBar";
 import type { PlaceCategory } from "../types/place";
+
+type AttachedPhoto = {
+  file: File;
+  url: string;
+};
+
+const MAX_PHOTO_SIZE = 10 * 1024 * 1024;
+const ACCEPTED_PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 export default function PlaceReportPage() {
   const navigate = useNavigate();
@@ -10,11 +19,43 @@ export default function PlaceReportPage() {
   const [category, setCategory] = useState<PlaceCategory | null>(null);
   const [placeName, setPlaceName] = useState("");
   const [description, setDescription] = useState("");
+  const [photo, setPhoto] = useState<AttachedPhoto | null>(null);
+  const [photoError, setPhotoError] = useState("");
 
   const isFormValid =
     category !== null &&
     placeName.trim().length > 0 &&
     description.trim().length > 0;
+
+  const handlePhotoChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+
+    e.target.value = "";
+
+    if (!file) return;
+
+    if (!ACCEPTED_PHOTO_TYPES.includes(file.type)) {
+      setPhotoError("JPG, PNG, WEBP 이미지만 첨부할 수 있어요.");
+      return;
+    }
+
+    if (file.size > MAX_PHOTO_SIZE) {
+      setPhotoError("사진은 10MB 이하로 첨부해 주세요.");
+      return;
+    }
+
+    setPhotoError("");
+    setPhoto({
+      file,
+      url: URL.createObjectURL(file),
+    });
+  };
+
+  useEffect(() => {
+    return () => {
+      if (photo) URL.revokeObjectURL(photo.url);
+    };
+  }, [photo]);
 
   return (
     <main className="mx-auto h-dvh w-full max-w-[480px] overflow-y-auto bg-white font-noto text-[#453731]">
@@ -80,14 +121,51 @@ export default function PlaceReportPage() {
         <section className="mt-4">
           <h2 className="font-jua text-base">사진 · 설명</h2>
 
-          <button
-            type="button"
-            aria-label="사진 첨부"
-            disabled
-            className="mt-2 flex h-[72px] w-[72px] items-center justify-center rounded-2xl border border-[#E8E1D8] bg-[#F3F3F1] text-[#9A928B]"
-          >
-            <Camera size={22} strokeWidth={1.8} aria-hidden="true" />
-          </button>
+          <div className="mt-2 flex items-center gap-2">
+            <label className="flex h-[72px] w-[72px] shrink-0 cursor-pointer touch-manipulation items-center justify-center rounded-2xl border border-[#E8E1D8] bg-[#F3F3F1] text-[#9A928B] transition duration-150 hover:bg-[#E9E9E7] motion-safe:active:scale-95 focus-within:ring-2 focus-within:ring-[#568849]">
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                aria-label={photo ? "사진 변경" : "사진 첨부"}
+                onChange={handlePhotoChange}
+                className="sr-only"
+              />
+
+              <Camera size={22} strokeWidth={1.8} aria-hidden="true" />
+            </label>
+
+            {photo && (
+              <div className="relative h-[72px] w-[72px] shrink-0">
+                <img
+                  src={photo.url}
+                  alt="첨부한 장소 사진"
+                  onError={() => {
+                    setPhoto(null);
+                    setPhotoError("사진을 불러올 수 없어요.");
+                  }}
+                  className="h-full w-full rounded-2xl object-cover"
+                />
+
+                <button
+                  type="button"
+                  aria-label="첨부 사진 삭제"
+                  onClick={() => {
+                    setPhoto(null);
+                    setPhotoError("");
+                  }}
+                  className="absolute -top-1 -right-1 flex h-6 w-6 cursor-pointer touch-manipulation items-center justify-center rounded-full bg-[#101010] text-white transition motion-safe:active:scale-90 focus-visible:outline-2"
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+          </div>
+
+          {photoError && (
+            <p role="alert" className="mt-2 text-xs text-red-500">
+              {photoError}
+            </p>
+          )}
 
           <textarea
             aria-label="장소 설명"
