@@ -1,9 +1,11 @@
 // 길과 길가 시설물: 찻길(아스팔트+중앙선), 보행로, 계단(줄무늬), 횡단보도, 버스정류장, 분수, 기념비, 차단기, 가로등, 벤치
 // 데이터: paths.json(OSM highway), details.json(OSM 시설물). 가로등·벤치는 OSM에 없어서 보행로를 따라 일정 간격으로 배치
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier'
+import { CuboidCollider, CylinderCollider, RigidBody, TrimeshCollider } from '@react-three/rapier'
 import * as THREE from 'three'
-import { contains, plainMaterial, type Building, type XZ } from '../buildings/kit'
+import { contains, mergeSimple, plainMaterial, type Building, type XZ } from '../buildings/kit'
+import { densify, drape, heightAt } from '../terrain'
+import { ownedPaths } from '../buildings/Buildings'
 import type { PathData } from './World'
 
 export type Details = {
@@ -88,9 +90,11 @@ function nearestRoad(roads: PathData[], x: number, z: number) {
 // ---------- 길 ----------
 
 export function Streets({ paths, details, buildings }: { paths: PathData[]; details: Details; buildings: Building[] }) {
-  const roads = useMemo(() => paths.filter((p) => ROAD_W[p.kind]), [paths])
-  const walks = useMemo(() => paths.filter((p) => WALK_W[p.kind]), [paths])
-  const steps = useMemo(() => paths.filter((p) => p.kind === 'steps'), [paths])
+  // 3m 간격으로 점을 촘촘히 해서 지형을 따라 휘게
+  const dense = useMemo(() => paths.filter((p) => !ownedPaths.has(p.id)).map((p) => ({ ...p, points: densify(p.points, 3) })), [paths])
+  const roads = useMemo(() => dense.filter((p) => ROAD_W[p.kind]), [dense])
+  const walks = useMemo(() => dense.filter((p) => WALK_W[p.kind]), [dense])
+  const steps = useMemo(() => paths.filter((p) => p.kind === 'steps' && !ownedPaths.has(p.id)), [paths])
 
   const geo = useMemo(() => {
     const asphalt = strip(roads.map((r) => ({ points: r.points, w: ROAD_W[r.kind] })), 0.04)
@@ -104,14 +108,6 @@ export function Streets({ paths, details, buildings }: { paths: PathData[]; deta
         center.push(x - nx, 0.08, z - nz, x + nx, 0.08, z + nz, ex + nx, 0.08, ez + nz, x - nx, 0.08, z - nz, ex + nx, 0.08, ez + nz, ex - nx, 0.08, ez - nz)
       })
     }
-    // 계단: 0.35m 간격 줄무늬(단 모서리)
-    const stepBase = strip(steps.map((r) => ({ points: r.points, w: STEPS_W })), 0.07)
-    const treads: number[] = []
-    for (const r of steps) walk(r.points, 0.7, 0.35, (x, z, dx, dz) => {
-      const nx = -dz * STEPS_W / 2, nz = dx * STEPS_W / 2
-      const ex = x + dx * 0.12, ez = z + dz * 0.12
-      treads.push(x - nx, 0.09, z - nz, x + nx, 0.09, z + nz, ex + nx, 0.09, ez + nz, x - nx, 0.09, z - nz, ex + nx, 0.09, ez + nz, ex - nx, 0.09, ez - nz)
-    })
     // 횡단보도: 가장 가까운 찻길을 가로지르는 흰 줄
     const zebra: number[] = []
     for (const p of details.points.filter((p) => p.kind === 'crossing')) {
@@ -125,8 +121,8 @@ export function Streets({ paths, details, buildings }: { paths: PathData[]; deta
         zebra.push(cx - hx - wx, 0.09, cz - hz - wz, cx - hx + wx, 0.09, cz - hz + wz, cx + hx + wx, 0.09, cz + hz + wz, cx - hx - wx, 0.09, cz - hz - wz, cx + hx + wx, 0.09, cz + hz + wz, cx + hx - wx, 0.09, cz + hz - wz)
       }
     }
-    return { asphalt, paving, center: upGeometry(center), stepBase, treads: upGeometry(treads), zebra: upGeometry(zebra) }
-  }, [roads, walks, steps, details])
+    return { asphalt: drape(asphalt), paving: drape(paving), center: drape(upGeometry(center)), zebra: drape(upGeometry(zebra)) }
+  }, [roads, walks, details])
 
   const side = THREE.DoubleSide
   return (
@@ -134,11 +130,64 @@ export function Streets({ paths, details, buildings }: { paths: PathData[]; deta
       <mesh geometry={geo.asphalt} material={plainMaterial('#3d4044', { side, roughness: 0.95 })} receiveShadow />
       <mesh geometry={geo.center} material={plainMaterial('#e8c547', { side })} />
       <mesh geometry={geo.paving} material={plainMaterial('#c8c0ae', { side })} receiveShadow />
-      <mesh geometry={geo.stepBase} material={plainMaterial('#b3ada1', { side })} receiveShadow />
-      <mesh geometry={geo.treads} material={plainMaterial('#7d786f', { side })} />
+      <Stairs steps={steps} />
       <mesh geometry={geo.zebra} material={plainMaterial('#f2f2ee', { side })} />
       <StreetFurniture roads={roads} walks={walks} details={details} buildings={buildings} />
     </>
+  )
+}
+
+// ---------- 계단 ----------
+
+const RISER = 0.16, TREAD = 0.32
+
+/**
+ * OSM 계단(steps) 한 줄을 실제 단으로: 0.32m마다 그 자리 땅 높이를 0.16m 단위로 끊어 단 윗면으로 씀.
+ * 땅이 가파른 곳은 단이 촘촘히, 평평한 곳은 같은 높이가 이어져 층계참이 됨 (땅을 따라가서 뜨거나 묻히지 않음)
+ * 단마다 충돌 상자라 캐릭터가 한 단씩 올라감 (Player의 autostep)
+ */
+export function stairBoxes(points: XZ[]) {
+  const pts = densify(points, TREAD)
+  const h0 = heightAt(...pts[0])
+  const q = (x: number, z: number) => h0 + Math.round((heightAt(x, z) - h0) / RISER) * RISER
+  // 같은 높이로 이어지는 칸을 한 상자로 합침
+  const runs: { a: XZ; b: XZ; top: number }[] = []
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, az] = pts[i], [bx, bz] = pts[i + 1]
+    const top = q((ax + bx) / 2, (az + bz) / 2)
+    const last = runs[runs.length - 1]
+    const sameDir = last && Math.abs(Math.atan2(bx - ax, bz - az) - Math.atan2(last.b[0] - last.a[0], last.b[1] - last.a[1])) < 0.01
+    if (last && last.top === top && sameDir) last.b = pts[i + 1]
+    else runs.push({ a: pts[i], b: pts[i + 1], top })
+  }
+  const h1 = heightAt(...pts[pts.length - 1])
+  return {
+    rise: h1 - h0, n: Math.round(Math.abs(h1 - h0) / RISER),
+    geos: runs.map(({ a, b, top }) => {
+      const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, len = Math.hypot(b[0] - a[0], b[1] - a[1]) + 0.02
+      const bottom = Math.min(top, heightAt(mx, mz)) - 1.2 // 땅 아래까지 내려서 뜬 곳이 없게
+      return new THREE.BoxGeometry(STEPS_W, top - bottom, len)
+        .rotateY(Math.atan2(b[0] - a[0], b[1] - a[1]))
+        .translate(mx, (top + bottom) / 2, mz)
+    }),
+  }
+}
+
+function Stairs({ steps }: { steps: PathData[] }) {
+  const { geo, v, idx } = useMemo(() => {
+    const parts = steps.flatMap((p) => stairBoxes(p.points).geos)
+    if (!parts.length) return { geo: null, v: new Float32Array(), idx: new Uint32Array() }
+    const geo = mergeSimple(parts.map((g) => g.toNonIndexed()))
+    parts.forEach((g) => g.dispose())
+    const v = geo.getAttribute('position').array as Float32Array
+    return { geo, v, idx: new Uint32Array(v.length / 3).map((_, i) => i) }
+  }, [steps])
+  if (!v.length) return null
+  return (
+    <RigidBody type="fixed" colliders={false}>
+      <TrimeshCollider args={[v, idx]} />
+      <mesh geometry={geo!} material={plainMaterial("#b9b2a5")} castShadow receiveShadow />
+    </RigidBody>
   )
 }
 
@@ -167,13 +216,13 @@ function StreetFurniture({ roads, walks, details, buildings }: { roads: PathData
     const lampLines = [...walks.map((p) => ({ p, w: WALK_W[p.kind] })), ...roads.filter((r) => ['service', 'residential', 'unclassified', 'tertiary'].includes(r.kind)).map((p) => ({ p, w: ROAD_W[p.kind] }))]
     for (const { p, w } of lampLines) walk(p.points, 22, 6, (x, z, dx, dz) => {
       const ox = x - dz * (w / 2 + 0.6), oz = z + dx * (w / 2 + 0.6)
-      if (!inBuilding(ox, oz) && lamps.length < 700) lamps.push(mat(ox, 0, oz, Math.atan2(dz, -dx))) // 등이 길 쪽을 향하게
+      if (!inBuilding(ox, oz) && lamps.length < 700) lamps.push(mat(ox, heightAt(ox, oz), oz, Math.atan2(dz, -dx))) // 등이 길 쪽을 향하게
     })
     // 벤치: 보행로 반대편에 37m 간격
     for (const p of walks) walk(p.points, 37, 15, (x, z, dx, dz) => {
       const w = WALK_W[p.kind]
       const ox = x + dz * (w / 2 + 0.7), oz = z - dx * (w / 2 + 0.7)
-      if (!inBuilding(ox, oz) && benches.length < 250) benches.push(mat(ox, 0, oz, Math.atan2(-dz, dx))) // 앉으면 길을 보게
+      if (!inBuilding(ox, oz) && benches.length < 250) benches.push(mat(ox, heightAt(ox, oz), oz, Math.atan2(-dz, dx))) // 앉으면 길을 보게
     })
     return { lamps, benches }
   }, [roads, walks, buildings])
@@ -220,7 +269,7 @@ function StreetFurniture({ roads, walks, details, buildings }: { roads: PathData
 /** 버스 정류장: 지붕, 뒷면 유리, 기둥, 벤치. 로컬 +z가 찻길 쪽 */
 function BusShelter({ x, z, rotY }: { x: number; z: number; rotY: number }) {
   return (
-    <group position={[x, 0, z]} rotation-y={rotY}>
+    <group position={[x, heightAt(x, z), z]} rotation-y={rotY}>
       <RigidBody type="fixed" colliders={false}>
         <CuboidCollider args={[2.2, 1.3, 0.1]} position={[0, 1.3, -0.8]} />
       </RigidBody>
@@ -237,7 +286,7 @@ function BusShelter({ x, z, rotY }: { x: number; z: number; rotY: number }) {
 
 function Fountain({ x, z }: { x: number; z: number }) {
   return (
-    <group position={[x, 0, z]}>
+    <group position={[x, heightAt(x, z), z]}>
       <RigidBody type="fixed" colliders={false}><CylinderCollider args={[0.3, 3.2]} position={[0, 0.3, 0]} /></RigidBody>
       <mesh position={[0, 0.3, 0]} material={plainMaterial('#c9c3b6')} castShadow receiveShadow><cylinderGeometry args={[3.2, 3.4, 0.6, 24]} /></mesh>
       <mesh position={[0, 0.55, 0]} material={plainMaterial('#4f8fb0', { roughness: 0.05, metalness: 0.2 })}><cylinderGeometry args={[2.9, 2.9, 0.05, 24]} /></mesh>
@@ -249,7 +298,7 @@ function Fountain({ x, z }: { x: number; z: number }) {
 
 function Monument({ x, z }: { x: number; z: number }) {
   return (
-    <group position={[x, 0, z]}>
+    <group position={[x, heightAt(x, z), z]}>
       <RigidBody type="fixed" colliders={false}><CuboidCollider args={[1.5, 0.5, 1.5]} position={[0, 0.5, 0]} /></RigidBody>
       <mesh position={[0, 0.4, 0]} material={plainMaterial('#9c968b')} castShadow receiveShadow><boxGeometry args={[3, 0.8, 3]} /></mesh>
       <mesh position={[0, 2.4, 0]} material={plainMaterial('#d8d2c4')} castShadow><boxGeometry args={[0.9, 3.2, 0.5]} /></mesh>
@@ -261,7 +310,7 @@ function Monument({ x, z }: { x: number; z: number }) {
 function LiftGate({ x, z, rotY, length }: { x: number; z: number; rotY: number; length: number }) {
   const n = Math.max(2, Math.round(length / 0.8))
   return (
-    <group position={[x, 0, z]} rotation-y={rotY}>
+    <group position={[x, heightAt(x, z), z]} rotation-y={rotY}>
       <mesh position={[0, 0.5, 0]} material={plainMaterial('#e3c43c')} castShadow><boxGeometry args={[0.5, 1, 0.5]} /></mesh>
       {Array.from({ length: n }, (_, i) => (
         <mesh key={i} position={[0, 1, -(i + 0.5) * (length / n)]} material={plainMaterial(i % 2 ? '#f4f4f0' : '#d23a2f')}>

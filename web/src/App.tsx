@@ -2,7 +2,8 @@ import { Suspense, useEffect, useState } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
 import { Sky } from '@react-three/drei'
 import { Physics } from '@react-three/rapier'
-import { attachInput } from './input'
+import { attachInput, mode as inputMode } from './input'
+import { setTerrain } from './terrain'
 import { Buildings } from './buildings/Buildings'
 import type { Building } from './buildings/kit'
 import { Player } from './scene/Player'
@@ -20,12 +21,14 @@ function Input({ onMode }: { onMode: (m: 'walk' | 'free') => void }) {
 
 export default function App() {
   const [data, setData] = useState<Data | null>(null)
-  const [mode, setMode] = useState<'walk' | 'free'>('walk')
+  const [mode, setMode] = useState<'walk' | 'free'>(inputMode.current)
   useEffect(() => {
     const get = (f: string) => fetch(BASE + f).then((r) => r.json())
-    Promise.all([get('meta.json'), get('buildings.json'), get('paths.json'), get('greens.json'), get('details.json')]).then(([meta, buildings, paths, greens, details]) =>
-      setData({ meta, buildings, paths, greens, details }),
-    )
+    Promise.all([get('meta.json'), get('buildings.json'), get('paths.json'), get('greens.json'), get('details.json'), get('terrain.json')]).then(([meta, buildings, paths, greens, details, terrain]) => {
+      // 다른 요소들이 heightAt을 쓰기 전에. 운동장·코트는 평평하게
+      setTerrain(terrain, details.lines.filter((l: { kind: string }) => l.kind.startsWith('pitch')).map((l: { points: [number, number][] }) => l.points))
+      setData({ meta, buildings, paths, greens, details })
+    })
   }, [])
 
   return (
@@ -59,7 +62,7 @@ export default function App() {
             : '화면 클릭 후 마우스로 시점 · WASD 이동 · Space/E 위 · Ctrl/Q 아래 · Shift 빠르게'}
           {' · Esc 마우스 해제'}
         </div>
-        <div className="attr">© OpenStreetMap contributors · Imagery © Esri</div>
+        <div className="attr">© OpenStreetMap contributors · Imagery © Esri · Terrain: AWS Terrain Tiles</div>
       </div>
     </>
   )

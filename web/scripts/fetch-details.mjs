@@ -16,6 +16,8 @@ node["historic"](${bb});way["historic"](${bb});
 node["barrier"](${bb});way["barrier"](${bb});
 node["entrance"](${bb});
 way["man_made"="bridge"](${bb});
+way["leisure"~"pitch|track"](${bb});
+way["amenity"="parking"](${bb});
 );out geom;`
 
 let json
@@ -32,7 +34,7 @@ if (!json) throw new Error('overpass failed')
 const points = [], lines = []
 for (const e of json.elements) {
   const t = e.tags || {}
-  const kind = t.highway || t.amenity || (t.historic && 'monument') || (t.barrier && `barrier:${t.barrier}`) || (t.entrance && 'entrance') || (t.man_made === 'bridge' && 'bridge')
+  const kind = t.highway || (t.amenity !== 'parking' && t.amenity) || (t.historic && 'monument') || (t.barrier && `barrier:${t.barrier}`) || (t.entrance && 'entrance') || (t.man_made === 'bridge' && 'bridge') || (t.leisure && `${t.leisure}:${t.sport || ''}`) || (t.amenity === 'parking' && 'parking')
   if (!kind) continue
   if (e.type === 'node') points.push({ id: e.id, kind, name: t.name || null, at: toXZ(e.lat, e.lon) })
   else if (e.geometry) lines.push({ id: e.id, kind, name: t.name || null, points: e.geometry.map((p) => toXZ(p.lat, p.lon)) })

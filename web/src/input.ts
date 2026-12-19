@@ -2,7 +2,10 @@
 export const keys: Record<string, boolean> = {}
 export const look = { yaw: 0, pitch: 0.35 } // 걷기 모드 3인칭 궤도
 export const free = { yaw: 0, pitch: -0.3 } // 자유 카메라 시선
-export const mode = { current: 'walk' as 'walk' | 'free' }
+// 주소에 ?cam=x,y,z,yaw,pitch 를 붙이면 그 자리에서 자유 카메라로 시작 (특정 지점 공유·확인용)
+export const startCam = new URLSearchParams(location.search).get('cam')?.split(',').map(Number) ?? null
+export const mode = { current: (startCam ? 'free' : 'walk') as 'walk' | 'free' }
+if (startCam) { free.yaw = startCam[3] ?? 0; free.pitch = startCam[4] ?? -0.3 }
 
 export function attachInput(canvas: HTMLElement, onToggle: (m: 'walk' | 'free') => void) {
   const down = (e: KeyboardEvent) => {
