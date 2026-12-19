@@ -16,12 +16,13 @@ export function Player() {
   const { world } = useRapier()
   const { camera } = useThree()
   const vy = useRef(0)
+  const camY = useRef<number | null>(null)
   const ctrl = useRef<ReturnType<typeof world.createCharacterController> | null>(null)
   // effect 안에서 생성: StrictMode의 cleanup→재실행에도 해제된 컨트롤러를 쓰지 않게
   useMemo(() => { SPAWN.y = heightAt(SPAWN.x, SPAWN.z) + 2 }, [])
   useEffect(() => {
     const c = world.createCharacterController(0.05)
-    c.enableAutostep(0.5, 0.3, true)
+    c.enableAutostep(0.6, 0.3, true) // 모델 부지 단(본부관 앞 포장 단 0.55m 등)을 걸어서 넘게
     c.enableSnapToGround(0.5)
     c.setMaxSlopeClimbAngle((50 * Math.PI) / 180)
     ctrl.current = c
@@ -55,7 +56,9 @@ export function Player() {
     focus.set(next.x, next.y, next.z)
     // 3인칭 카메라
     const dist = 10
-    target.set(next.x, next.y + 1.5, next.z)
+    // 턱을 오를 때 카메라가 툭 튀지 않게 높이만 부드럽게 따라감
+    camY.current = camY.current === null ? next.y : THREE.MathUtils.damp(camY.current, next.y, 10, dt)
+    target.set(next.x, camY.current + 1.5, next.z)
     camera.position.set(
       target.x + Math.sin(look.yaw) * Math.cos(look.pitch) * dist,
       target.y + Math.sin(look.pitch) * dist,
