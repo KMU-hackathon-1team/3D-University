@@ -37,7 +37,7 @@ export function Player() {
     const c = scene.clone()
     c.traverse((o) => { o.castShadow = true })
     // 클립이 없는 모델이라 부위 메시를 직접 흔들어 걷게 함 (원래 위치 기억)
-    const part = (n: string) => { const o = c.getObjectByName(n); return o ? { o, p: o.position.clone() } : null }
+    const part = (n: string) => { const o = c.getObjectByName(n); return o ? { o, p: o.position.clone(), restZ: o.rotation.z } : null }
     return { c, parts: { fl: part('foot_L'), fr: part('foot_R'), al: part('arm_L'), ar: part('arm_R') } }
   }, [scene])
   const phase = useRef(0), amp = useRef(0)
@@ -97,7 +97,7 @@ export function Player() {
       g.rotation.z = sn * 0.08 * a
       const { fl, fr, al, ar } = char.parts
       const wave = Math.max(0, (greetingUntil - performance.now()) / 1200)
-      if (ar) ar.o.rotation.z = Math.sin(wave * Math.PI) * (1.8 + Math.sin(wave * 20) * 0.4)
+      if (ar) ar.o.rotation.z = ar.restZ + Math.sin(wave * Math.PI) * (1.8 + Math.sin(wave * 20) * 0.4)
       if (fl) fl.o.position.set(fl.p.x, fl.p.y + Math.max(0, sn) * 0.15 * a, fl.p.z + sn * 0.25 * a)
       if (fr) fr.o.position.set(fr.p.x, fr.p.y + Math.max(0, -sn) * 0.15 * a, fr.p.z - sn * 0.25 * a)
       if (al) al.o.position.set(al.p.x, al.p.y, al.p.z - sn * 0.15 * a)
@@ -128,4 +128,3 @@ export function Player() {
     </RigidBody>
   )
 }
-

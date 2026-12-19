@@ -13,16 +13,29 @@ import java.util.*;
 class PlaceController {
     record Place(String id, String name, String category, String description,
                  int recommendationCount, int seniorRecommendationCount, String updatedLabel,
-                 String badge, String imageUrl, Double x, Double z) {}
+                 String badge, String imageUrl, Double x, Double z, String shotId) {}
+    record Tip(String id, String placeId, String emoji, String text, int likes, String author, boolean senior) {}
+    record Detail(Place place, boolean liked, List<Tip> posts) {}
+    record Favorite(boolean liked) {}
     record Receipt(long reportId, String status, Instant createdAt) {}
     private static final Set<String> CATEGORIES = Set.of("food","date","cat","freeTime","solo","photo");
     private static final Set<String> LANDMARKS = Set.of("gate","mirae","bugak","library","gonghak");
     private static final List<Place> INITIAL = List.of(
-        new Place("1","플레이스엔","food","만원대 맛집 · 교내 명당",32,24,"오늘 확인","senior",null,115d,35d),
-        new Place("2","지하세계","food","제육 · 부대찌개 · 정문 앞",27,19,"어제 확인","senior",null,80d,208d),
-        new Place("3","꿀사발 떡볶이","food","국물떡볶이 · 정문 건너편",19,12,"2일 전 확인","hot",null,45d,262d),
-        new Place("4","천원의 아침","food","학식 아침 · 1,000원",15,9,"3일 전 확인",null,null,-18d,152d),
-        new Place("5","정릉시장","food","시장 간식 · 수업 후",6,4,"등록 5일째",null,null,null,null)
+        new Place("1","플레이스엔","food","만원대 맛집 · 교내 명당",32,24,"오늘 확인","senior",null,115d,35d,"1"),
+        new Place("2","지하세계","food","제육 · 부대찌개 · 정문 앞",27,19,"어제 확인","senior",null,80d,208d,"2"),
+        new Place("3","꿀사발 떡볶이","food","국물떡볶이 · 정문 건너편",19,12,"2일 전 확인","hot",null,45d,262d,"3"),
+        new Place("4","천원의 아침","food","학식 아침 · 1,000원",15,9,"3일 전 확인",null,null,-18d,152d,"4"),
+        new Place("5","정릉시장","food","시장 간식 · 수업 후",6,4,"등록 5일째",null,null,null,null,null)
+    );
+
+    private static final List<Tip> TIPS = List.of(
+        new Tip("p1","3","🔥","어묵튀김 꼭 추가하세요",32,"국문 23",true),
+        new Tip("p2","3","📷","가게 앞 치즈냥이 오늘도 있음",19,"시디 24",false),
+        new Tip("p3","3","❓","혼밥 괜찮아요? 자리 넉넉해요",7,"경영 25",false),
+        new Tip("p4","4","🍚","8시 반 전에 가야 안 끊겨요",21,"컴공 22",true),
+        new Tip("p5","4","💡","학생증 꼭 챙기세요",9,"기계 24",false),
+        new Tip("p6","1","🌿","본부관 앞 잔디 공강 명당",14,"법학 23",true),
+        new Tip("p7","2","🍲","부대찌개 2인분부터인데 양 많아요",11,"건축 24",false)
     );
 
     private final EntityManager db;
@@ -42,10 +55,39 @@ class PlaceController {
         for (var r : reports) {
             result.add(new Place("report-" + r.id,r.name,r.category,r.memo,0,0,
                     r.createdAt.atZone(ZoneId.of("Asia/Seoul")).toLocalDate() + " 등록",null,
-                    r.photo == null ? null : "/api/places/" + r.id + "/photo",r.x,r.z));
+                    r.photo == null ? null : "/api/places/" + r.id + "/photo",r.x,r.z,r.placeId));
         }
         return result;
     }
+
+    private Place find(String id) {
+        return places().stream().filter(p -> p.id.equals(id)).findFirst()
+                .orElseThrow(() -> new ApiError(404,"PLACE_NOT_FOUND","등록된 장소가 없습니다.","id"));
+    }
+
+    @GetMapping("/places/{id}")
+    @Transactional(readOnly=true)
+    public Detail detail(@PathVariable String id) {
+        var place = find(id);
+        var favorite = db.find(PlaceFavorite.class, visitor.id() + ":" + id);
+        var posts = TIPS.stream().filter(t -> t.placeId.equals(id))
+                .sorted(Comparator.comparingInt(Tip::likes).reversed()).limit(5).toList();
+        return new Detail(place, favorite != null, posts);
+    }
+
+    @PutMapping("/places/{id}/favorite")
+    @Transactional
+    public Favorite favorite(@PathVariable String id, @RequestBody FavoriteInput input) {
+        if (input.liked == null) throw ApiError.invalid("liked");
+        find(id);
+        String key = visitor.require() + ":" + id;
+        var old = db.find(PlaceFavorite.class, key);
+        if (input.liked && old == null) db.persist(new PlaceFavorite(key));
+        if (!input.liked && old != null) db.remove(old);
+        return new Favorite(input.liked);
+    }
+
+    record FavoriteInput(Boolean liked) {}
 
     @GetMapping("/places/{reportId}/photo")
     @Transactional(readOnly=true)

@@ -20,6 +20,7 @@ export type Place = {
   updatedLabel: string;
   x: number | null;
   z: number | null;
+  shotId?: string | null;
   imageUrl?: string | null;
   badge?: PlaceBadge | null;
 };

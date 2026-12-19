@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Gamepad2, LocateFixed, Plus } from "lucide-react";
 import MapHeader from "../components/map/MapHeader";
-import PlaceMarker from "../components/map/PlaceMarker";
 import CampusMap from "../components/map/CampusMap";
 import PlaceFilterBar from "../components/common/PlaceFilterBar";
 import { getOnboardingProfile } from "../utils/onboarding";
@@ -47,7 +46,19 @@ export default function MapPage({ places }: { places: Place[] }) {
               className="absolute -translate-x-1/2 -translate-y-full cursor-pointer touch-manipulation"
               style={pos(SPOTS[p.id].x, SPOTS[p.id].z)}
             >
-              <PlaceMarker name={p.name} category={p.category} />
+              {/* 카테고리 아이콘 핀 + 이름 */}
+              <span className="flex flex-col items-center">
+                <span className="flex h-10 w-10 items-center justify-center rounded-full border-[3px] border-white bg-[#39D65A] text-white shadow-md">
+                  {(() => {
+                    const { Icon } = placeCategories[p.category];
+                    return <Icon size={18} strokeWidth={2.2} aria-hidden="true" />;
+                  })()}
+                </span>
+                <span className="-mt-0.5 h-2 w-2 rotate-45 bg-[#39D65A]" />
+                <span className="mt-0.5 max-w-[110px] truncate rounded-full bg-white px-2 py-0.5 text-[10px] font-medium shadow-sm">
+                  {p.name}
+                </span>
+              </span>
             </button>
           ))
         }
@@ -80,7 +91,7 @@ export default function MapPage({ places }: { places: Place[] }) {
           </p>
           <div className="mt-4 grid grid-cols-[1fr_1.4fr] gap-2">
             <Link
-              to="/board"
+              to={`/places/${selected.id}`}
               className="flex h-12 items-center justify-center rounded-full bg-[#F3F3F1] text-sm font-bold focus-visible:outline-2"
             >
               게시글 보기

@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom'
 import { X } from 'lucide-react'
 import { spotFromUrl } from './constants/spots'
 import TouchControls from './components/game/TouchControls'
+import { SHOT, Snapshots } from './scene/Snapshots'
 import { Physics } from '@react-three/rapier'
 import { attachInput, mode as inputMode } from './input'
 import { carveCorridors, flattenToEdge, setTerrain, sinkTo } from './terrain'
@@ -22,6 +23,8 @@ import { FitTerrain, ownedPaths } from './buildings/Buildings'
 
 // 길 아래 땅을 깎을 길들. 부지에 맞춘 뒤(onFit)에도 한 번 더: 부지 둘레 땅이 길 위로 다시 솟지 않게 (부지 면은 그대로)
 const corridors = (paths: PathData[]) => paths.filter((p) => !ownedPaths.has(p.id) && (ROAD_W[p.kind] || WALK_W[p.kind])).map((p) => ({ points: p.points, w: ROAD_W[p.kind] ?? WALK_W[p.kind] }))
+// 외곽선 넓이 (가장 큰 pitch = 대운동장)
+const area = (p: [number, number][]) => Math.abs(p.reduce((s, [x, z], i) => s + x * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * z, 0)) / 2
 
 type Data = { meta: Meta; buildings: Building[]; paths: PathData[]; greens: Green[]; details: Details }
 
@@ -35,7 +38,7 @@ export default function App() {
   const [data, setData] = useState<Data | null>(null)
   const [mode, setMode] = useState<'walk' | 'free'>(inputMode.current)
   const navigate = useNavigate()
-  const capture = useRef<() => string>(() => "")
+  const capture = useRef<() => string>(() => '')
   const { active, progress } = useProgress() // GLB·텍스처 로딩
   const loading = !data || active || progress < 100
   useEffect(() => {
@@ -77,7 +80,7 @@ export default function App() {
           {data && (
             <FitTerrain buildings={data.buildings} onFit={KMU ? undefined : () => carveCorridors(corridors(data.paths))} onDone={KMU ? undefined : () => sinkUnderStreets(data.paths)}>
               <Physics>
-                <Ground meta={data.meta} />
+                <Ground meta={data.meta} field={data.greens.filter((g) => g.kind === 'pitch').sort((a, b) => area(b.polygon) - area(a.polygon))[0]?.polygon} />
                 <Buildings buildings={data.buildings} />
                 {!KMU && <Streets paths={data.paths} details={data.details} buildings={data.buildings} />}
                 <Player />
@@ -88,6 +91,7 @@ export default function App() {
           )}
         </Suspense>
         <FreeCam />
+        {SHOT && data && <Snapshots buildings={data.buildings} ready={!loading} />}
       </Canvas>
       <div className="hud">
         <b>3D 국민대학교</b> · <span className="mode">{mode === 'walk' ? '걷기 모드' : '자유 카메라'}</span><span className="keys"> (F로 전환)</span>
@@ -108,7 +112,7 @@ export default function App() {
         <X size={20} aria-hidden="true" />
       </button>
       {mode === 'walk' && <TouchControls />}
-      {!loading && mode === 'walk' && <MissionPrompt capture={() => capture.current()} />}
+      {!SHOT && !loading && mode === 'walk' && <MissionPrompt capture={() => capture.current()} />}
       {loading && <Loading progress={data ? progress : 0} />}
     </div>
   )
@@ -128,4 +132,3 @@ function Loading({ progress }: { progress: number }) {
     </div>
   )
 }
-

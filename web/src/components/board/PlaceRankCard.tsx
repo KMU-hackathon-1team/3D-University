@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { Crown, TrendingUp } from "lucide-react";
 import { placeCategories } from "../../constants/placeCategories";
 import type { Place } from "../../types/place";
@@ -12,7 +13,10 @@ export default function PlaceRankCard({ place, rank }: Props) {
   const isSenior = place.badge === "senior";
 
   return (
-    <article className="flex min-h-[82px] items-center gap-3 rounded-[20px] bg-white px-4 py-3">
+    <Link
+      to={`/places/${place.id}`}
+      className="flex min-h-[82px] items-center gap-3 rounded-[20px] bg-white px-4 py-3 transition-transform active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-2"
+    >
       <span
         className={`w-4 shrink-0 text-center text-lg font-bold ${
           rank <= 2 ? "text-[#BD9D49]" : "text-[#8E827A]"
@@ -70,6 +74,6 @@ export default function PlaceRankCard({ place, rank }: Props) {
           추천 {place.recommendationCount} · {place.updatedLabel}
         </p>
       </div>
-    </article>
+    </Link>
   );
 }

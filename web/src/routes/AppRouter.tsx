@@ -1,3 +1,4 @@
+import PlaceDetailPage from "../pages/PlaceDetailPage";
 import { useEffect, useState } from "react";
 import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import App from "../App";
@@ -57,6 +58,7 @@ export default function AppRouter() {
       />
 
       <Route path="/explore" element={<App />} />
+      <Route path="/places/:id" element={<PlaceDetailPage />} />
       <Route path="/report" element={<ReportPage />} />
 
       <Route
@@ -73,4 +75,3 @@ export default function AppRouter() {
     </Routes>
   );
 }
-

@@ -200,7 +200,7 @@ export default function ReportPage() {
         />
       </div>
       <p className="mt-1 text-[11px] text-[#948B84]">
-        사진은 선택 사항이에요. JPG, PNG, GIF 파일을 5MB까지 올릴 수 있어요.
+        JPG, PNG, GIF를 5MB까지 올릴 수 있어요. 사진이 없으면 등록된 장소의 3D 장면을 사용해요.
       </p>
 
       <button
@@ -217,4 +217,3 @@ export default function ReportPage() {
     </section>
   );
 }
-

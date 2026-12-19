@@ -80,6 +80,21 @@ class ApiApplicationTests {
                 .header("Access-Control-Request-Method","PUT")).andExpect(status().isForbidden());
     }
     @Test
+    void placeDetailAndFavorites() throws Exception {
+        String path = "/api/places/3";
+        var me = mvc.perform(get(path)).andExpect(jsonPath("$.liked").value(false))
+                .andExpect(jsonPath("$.posts[0].likes").value(32))
+                .andReturn().getResponse().getCookie("campus_visitor");
+        for (boolean liked : new boolean[]{true,true,false}) {
+            mvc.perform(put(path+"/favorite").cookie(me).contentType("application/json")
+                    .content("{\"liked\":"+liked+"}")).andExpect(jsonPath("$.liked").value(liked));
+            mvc.perform(get(path).cookie(me)).andExpect(jsonPath("$.liked").value(liked));
+            mvc.perform(get(path)).andExpect(jsonPath("$.liked").value(false));
+        }
+        mvc.perform(get("/api/places/missing")).andExpect(status().isNotFound());
+    }
+
+    @Test
     void dailyMissions() throws Exception {
         String base = "/api/missions";
         var me = mvc.perform(get(base).param("x","74").param("z","-33"))
@@ -109,4 +124,3 @@ class ApiApplicationTests {
         mvc.perform(get(base)).andExpect(jsonPath("$.doneCount").value(0));
     }
 }
-

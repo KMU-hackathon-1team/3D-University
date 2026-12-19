@@ -11,53 +11,49 @@ Set-Location api
 .\gradlew.bat bootRun
 ```
 
-- [상태 확인](http://localhost:8080/api/health)
-- [Swagger UI](http://localhost:8080/swagger-ui/index.html)
-- [OpenAPI JSON](http://localhost:8080/v3/api-docs)
+다른 PowerShell 창에서 저장소 루트 기준으로 아래 명령을 실행합니다.
 
-api 폴더에서 `./gradlew test`를 실행하면 별도의 H2 메모리 DB를 사용합니다.
-
-## 건물별 게시판
-
-[팀 명세](https://app.notion.com/p/33f9b2801ee7804fa5ecefe0913666b7?v=33f9b2801ee780d1a769000cfea7842c)에 맞춘 API입니다. 빌드 시 web/public/data/buildings.json을 포함하므로 건물이 바뀌면 다시 빌드합니다.
-
-첫 목록 조회부터 fetch에 `credentials: "include"`를 사용합니다. 서버가 발급하는 campus_visitor 쿠키는 HttpOnly이고 1년간 유지됩니다. 쿠키를 지우면 이전 글의 작성 권한을 복구할 수 없습니다. 내 글 조회·삭제, 수정, 좋아요 요청에는 기존 쿠키가 필요합니다.
-
-| 메서드 | 경로 | 입력 및 응답 |
-| --- | --- | --- |
-| GET | /api/posts | buildingId=way%2F172246893&page=0&size=20 → buildingId, items, page, size, hasNext |
-| GET | /api/posts/{postId} | 게시글 상세와 images, createdAt, updatedAt |
-| POST | /api/posts | FormData에 buildingId, title, content, 선택 사항인 images를 담아 전송. 상세 객체 반환 (201) |
-| PATCH | /api/posts/{postId} | FormData로 title, content, images, removeImageIds 중 변경할 값만 전송 |
-| DELETE | /api/posts/{postId} | 첨부 파일과 댓글도 삭제 (204). 표의 /api/posts/{postId}/delete도 지원 |
-| GET | /api/posts/me | page, size → items, totalCount, page, size, hasNext. 항목에 buildingId와 buildingName 포함 |
-| POST | /api/posts/me/bulk-delete | JSON `{"postIds":[1,3]}` → deletedCount, deletedPostIds. 타인 글이나 없는 글 포함 시 전부 취소 |
-| DELETE | /api/posts/me | 모든 건물의 본인 작성 글 삭제 → deletedCount |
-| PUT | /api/posts/{postId}/like | postId, likeCount, isLiked |
-| DELETE | /api/posts/{postId}/like | postId, likeCount, isLiked |
-
-목록은 최신순이며 한 페이지에 1~100개를 요청할 수 있습니다. 첫 사진이 thumbnailUrl이며 사진이 없으면 null입니다. isMine은 본인 작성 여부, isLiked는 본인 좋아요 여부입니다. 날짜는 한국 시각(+09:00)입니다.
-
-제목은 100자, 본문은 3,000자까지입니다. JPEG, PNG, GIF를 파일당 5MB, 2,500만 화소 이하로 최대 3장까지 첨부할 수 있습니다. images와 removeImageIds는 같은 키로 반복해서 추가합니다. 브라우저가 multipart 경계를 지정하도록 Content-Type은 직접 설정하지 않습니다. 이미지 URL은 API 서버 기준입니다.
-
-```js
-const form = new FormData()
-form.append("buildingId", "way/172246893")
-form.append("title", "도서관 이용 안내")
-form.append("content", "시험 기간 운영 시간입니다.")
-for (const file of files) form.append("images", file)
-const response = await fetch("http://localhost:8080/api/posts", {
-  method: "POST", credentials: "include", body: form
-})
+```powershell
+Set-Location web
+npm.cmd ci
+npm.cmd run dev
 ```
 
-오류 응답 예시를 참고하세요.
+[웹](http://localhost:5173/)에서 /api 요청을 Vite가 localhost:8080으로 전달합니다. 배포 시에도 /api를 같은 호스트의 Spring Boot 서버로 연결합니다. [Swagger UI](http://localhost:8080/swagger-ui/index.html)와 [OpenAPI JSON](http://localhost:8080/v3/api-docs)에서 실행 중인 API를 확인합니다.
+
+## 프론트 화면과 API
+
+| 화면 | 메서드와 경로 | 동작 |
+| --- | --- | --- |
+| 온보딩 | GET /api/profile | 첫 요청에서 익명 쿠키를 설정합니다. 프로필이 없으면 응답 본문은 비어 있습니다. |
+| 온보딩 | PUT /api/profile | name(1~12자), role(freshman 또는 student), character(rabbit 또는 cat)를 저장합니다. |
+| 지도·명소 랭킹 | GET /api/places | 등록된 명소와 좌표를 조회합니다. 웹에서 검색, 카테고리 필터와 추천순·선배 픽순 정렬을 적용합니다. |
+| 명소 상세 | GET /api/places/{id} | place, liked, posts(좋아요 순 최대 5개)를 반환합니다. |
+| 찜 | PUT /api/places/{id}/favorite | JSON `{"liked":true}`로 저장하고 false로 취소합니다. 개인 찜은 공개 추천 수에 영향을 주지 않습니다. |
+| 명소 제보 | POST /api/place-reports | multipart/form-data로 아래 필드를 전송합니다. |
+| 제보 사진 | GET /api/places/{reportId}/photo | 승인한 제보만 조회할 수 있습니다. 목록이 반환한 imageUrl을 사용합니다. |
+
+온보딩 예시
 
 ```json
-{"code":"NOT_POST_OWNER","message":"삭제 권한이 없는 게시글이 포함되어 있습니다.","field":"postIds"}
+{"name":"캠퍼스친구","role":"freshman","character":"rabbit"}
 ```
 
-기존 댓글 조회·작성(GET/POST /api/posts/{id}/comments)과 삭제(DELETE /api/posts/{id}/comments/{commentId})도 유지합니다. 배포 전 HTTPS, CORS, CSRF 보호와 DB 마이그레이션을 구성하세요.
+프로필과 찜, 미션은 HttpOnly 쿠키 campus_visitor에 연결됩니다. 웹은 기존 로컬 프로필을 처음 한 번만 이전합니다. 이후에는 쿠키가 사라지면 새 방문자로 시작합니다. 기존 로컬 제보는 자동으로 전송하지 않습니다.
+
+### 명소 제보
+
+- name(필수, 최대 40자), category(food, date, cat, freeTime, solo, photo), x, z(캠퍼스 좌표)가 필요합니다. 위경도는 서버에서 계산합니다.
+- 기존 장소에 맞춘 경우 placeId를 전송합니다. memo는 최대 200자, photo는 JPEG, PNG, GIF 중 하나이며 5MB와 2,500만 화소까지 받습니다.
+- 성공 시 201과 reportId, status(PENDING), createdAt을 반환합니다. 승인 전에는 지도, 랭킹, 사진을 공개하지 않습니다.
+- 검토 화면은 없습니다. 운영자가 DB에서 place_report의 해당 행을 확인해 approved를 true로 변경하면 다음 목록 조회에 반영됩니다. 사진이 없으면 연결된 장소의 3D 이미지가 있을 때 사용합니다.
+- 기본 명소 5개와 선배 추천 글 7개, 추천 수는 웹 시안의 초기 데이터입니다. 찜, 미션, 프로필과 제보는 PostgreSQL에 저장됩니다.
+
+### 제외된 기능
+
+질문·꿀팁 탭은 화면에서 준비 중입니다. 예전 건물 게시글·댓글·게시글 좋아요·이미지 및 테스트용 health 경로는 Gradle 빌드에서 제외했습니다. 기존 DB 테이블은 삭제하지 않습니다. 예전 게시판 명세와 현재 API가 다르므로 실행 중인 Swagger를 기준으로 확인합니다.
+
+api 폴더에서 `./gradlew test`를 실행하면 H2 메모리 DB로 테스트합니다. 웹은 web 폴더에서 `npm run build`로 검증합니다.
 
 ## 오늘의 미션
 

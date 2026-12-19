@@ -49,4 +49,3 @@ export async function bootstrap() {
   }
   return { places, onboarded: !!getOnboardingProfile() };
 }
-
