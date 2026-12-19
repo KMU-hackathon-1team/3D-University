@@ -10,6 +10,7 @@ import { focus } from './Player'
 import { useMarks } from './markStore'
 
 const BOKSL = import.meta.env.BASE_URL + 'models/boksl.glb'
+const _top = new THREE.Vector3()
 const FUR_RANGE = 45 // 이보다 멀면 털 껍질(22겹) 숨김: 멀리선 차이가 안 보여서
 const POST_RANGE = 40 // 이 안의 글만 3D 글판으로 그림
 
@@ -76,7 +77,18 @@ function Boksl({ m, x, z }: { m: Mission; x: number; z: number }) {
     actions.Blink?.play()
   }, [actions])
   useGroundY(x, z, (y) => root.current?.position.set(x, y, z))
-  useFrame(({ clock }) => {
+  const badge = useRef<HTMLDivElement>(null)
+  const hidCheck = useRef(-1)
+  const { world, rapier } = useRapier()
+  useFrame(({ clock, camera }) => {
+    // 건물에 가려지면 머리 위 표시 숨김 (Html은 늘 맨 위에 그려져서). 0.25초마다 카메라→표시 광선
+    if (badge.current && root.current && (clock.elapsedTime * 4 | 0) !== hidCheck.current) {
+      hidCheck.current = clock.elapsedTime * 4 | 0
+      _top.set(0, 2.2, 0).add(root.current.position).sub(camera.position)
+      const dist = _top.length()
+      const hit = world.castRay(new rapier.Ray(camera.position, _top.divideScalar(dist)), dist - 1, true, rapier.QueryFilterFlags.EXCLUDE_KINEMATIC)
+      badge.current.style.display = hit ? 'none' : ''
+    }
     const g = root.current
     if (!g || !body.current) return
     const d = Math.hypot(focus.x - x, focus.z - z)
@@ -89,15 +101,15 @@ function Boksl({ m, x, z }: { m: Mission; x: number; z: number }) {
   return (
     <group ref={root} position={[x, heightAt(x, z), z]}>
       <mesh ref={ring} rotation-x={-Math.PI / 2} position-y={0.08} renderOrder={1}>
-        <circleGeometry args={[3.5, 48]} />
+        <circleGeometry args={[2.5, 48]} />
         <meshBasicMaterial map={glow} transparent depthWrite={false} toneMapped={false} polygonOffset polygonOffsetFactor={-4} />
       </mesh>
-      <group ref={body} scale={1.3}>
+      <group ref={body} scale={0.75}>
         <primitive object={c} />
       </group>
       {/* 멀리서도 찾게 머리 위 표시 (화면 크기 고정) */}
-      <Html center position={[0, 3.6, 0]} zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
-        <div className="mission-badge">{m.emoji} 미션</div>
+      <Html center position={[0, 2.2, 0]} zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
+        <div ref={badge} className="mission-badge">{m.emoji} 미션</div>
       </Html>
     </group>
   )
