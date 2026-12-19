@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from '@react-three/rapier'
 import * as THREE from 'three'
-import { keys, look, mode, stick } from '../input'
+import { fly, keys, look, mode, stick } from '../input'
 import { spotFromUrl } from '../constants/spots'
 
 const HOME = { x: 115, z: 35 } // 본부관 앞
@@ -27,7 +27,8 @@ export function greet() { greetingUntil = performance.now() + 1200 }
 
 export function Player() {
   const body = useRef<RapierRigidBody>(null)
-  const { world } = useRapier()
+  const { world, rapier } = useRapier()
+  const born = useRef(0) // 시작 후 지난 프레임 수
   const { camera } = useThree()
   const vy = useRef(0)
   const camY = useRef<number | null>(null)
@@ -71,11 +72,19 @@ export function Player() {
     dir.copy(fwd).multiplyScalar(f).addScaledVector(right, s)
     if (dir.lengthSq() > 0) dir.normalize().multiplyScalar(speed * dt)
 
-    if (controller.computedGrounded()) vy.current = walking && keys.Space ? 7 : -1
+    const flying = walking && fly.on
+    if (flying) vy.current = ((keys.Space || keys.KeyE ? 1 : 0) - (keys.KeyQ ? 1 : 0)) * 8
+    else if (controller.computedGrounded()) vy.current = walking && keys.Space ? 7 : -1
     else vy.current -= 20 * dt
     controller.computeColliderMovement(rb.collider(0), { x: dir.x, y: vy.current * dt, z: dir.z })
     const m = controller.computedMovement()
     const p = rb.translation()
+    // 시작 직후 2초 동안: 땅 높이(+2m)보다 높은 모델 바닥(본부관 앞 단 등) 아래에 갇혔으면 그 위로 올림 (모델 충돌체가 늦게 생겨도)
+    if (born.current++ < 120) {
+      const top = world.castRay(new rapier.Ray({ x: SPAWN.x, y: heightAt(SPAWN.x, SPAWN.z) + 20, z: SPAWN.z }, { x: 0, y: -1, z: 0 }), 40, true, rapier.QueryFilterFlags.EXCLUDE_KINEMATIC)
+      const y = top && heightAt(SPAWN.x, SPAWN.z) + 20 - top.timeOfImpact + 1
+      if (y && y > SPAWN.y) { SPAWN.y = y; rb.setNextKinematicTranslation({ ...SPAWN }); return }
+    }
     let next = { x: p.x + m.x, y: p.y + m.y, z: p.z + m.z }
     if (next.y < heightAt(next.x, next.z) - 10) next = { ...SPAWN } // 떨어지면 리스폰
     rb.setNextKinematicTranslation(next)
@@ -84,9 +93,9 @@ export function Player() {
     const g = model.current
     if (g) {
       const moving = dir.lengthSq() > 0
-      amp.current = THREE.MathUtils.damp(amp.current, moving ? 1 : 0, 10, dt)
+      amp.current = THREE.MathUtils.damp(amp.current, moving || flying ? 1 : 0, 10, dt) // 날 땐 제자리에서도 발을 저음
+      if (moving || flying) phase.current += dt * (speed > 6 ? 16 : 11)
       if (moving) {
-        phase.current += dt * (speed > 6 ? 16 : 11)
         const yaw = Math.atan2(dir.x, dir.z)
         let d = yaw - g.rotation.y
         d = Math.atan2(Math.sin(d), Math.cos(d)) // 가까운 쪽으로 회전

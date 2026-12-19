@@ -9,7 +9,7 @@ import { spotFromUrl } from './constants/spots'
 import TouchControls from './components/game/TouchControls'
 import { SHOT, Snapshots } from './scene/Snapshots'
 import { Physics } from '@react-three/rapier'
-import { attachInput, mode as inputMode } from './input'
+import { attachInput, mode as inputMode, touch } from './input'
 import { carveCorridors, flattenToEdge, setTerrain, sinkTo } from './terrain'
 import { KMU, SCENE_MODE } from './sceneMode'
 import { PLAZAS, SINK, applyPathFixes } from './scene/manual'
@@ -29,9 +29,9 @@ const area = (p: [number, number][]) => Math.abs(p.reduce((s, [x, z], i) => s + 
 
 type Data = { meta: Meta; buildings: Building[]; paths: PathData[]; greens: Green[]; details: Details }
 
-function Input({ onMode }: { onMode: (m: 'walk' | 'free') => void }) {
+function Input() {
   const { gl } = useThree()
-  useEffect(() => attachInput(gl.domElement, onMode), [gl, onMode])
+  useEffect(() => attachInput(gl.domElement), [gl])
   return null
 }
 
@@ -44,7 +44,7 @@ function FirstFrames({ onReady }: { onReady: () => void }) {
 
 export default function App({ places }: { places: Place[] }) {
   const [data, setData] = useState<Data | null>(null)
-  const [mode, setMode] = useState<'walk' | 'free'>(inputMode.current)
+  const mode = inputMode.current // ?cam= 으로 들어왔을 때만 자유 카메라
   const navigate = useNavigate()
   const capture = useRef<() => string>(() => '')
   const { active, progress } = useProgress() // GLB·텍스처 로딩
@@ -77,14 +77,14 @@ export default function App({ places }: { places: Place[] }) {
 
   return (
     // 다른 화면과 같은 모바일 폭 틀 (하단바 없이 전체화면 게임)
-    <div className="relative mx-auto h-dvh w-full max-w-[480px] overflow-hidden bg-[#E7F3F8]">
+    <div className="game relative mx-auto h-dvh w-full max-w-[480px] overflow-hidden bg-[#E7F3F8]">
       <Canvas onCreated={({ gl, scene, camera }) => {
         capture.current = () => {
           gl.render(scene, camera)
           return gl.domElement.toDataURL("image/jpeg", 0.9)
         }
-      }} shadows camera={{ fov: 60, near: 0.3, far: 3000 }} style={{ touchAction: 'none' }}>
-        <Input onMode={setMode} />
+      }} shadows dpr={[1, touch ? 1.5 : 2]} camera={{ fov: 60, near: 0.3, far: 3000 }} style={{ touchAction: 'none' }}>
+        <Input />
         <Sky sunPosition={[120, 200, 80]} />
         <fog attach="fog" args={['#cfe0ee', 350, 1500]} />
         <Sun />
@@ -108,15 +108,9 @@ export default function App({ places }: { places: Place[] }) {
         <FreeCam />
         {SHOT && data && <Snapshots buildings={data.buildings} ready={done} />}
       </Canvas>
-      <div className="hud">
-        <b>3D 국민대학교</b> · <span className="mode">{mode === 'walk' ? '걷기 모드' : '자유 카메라'}</span><span className="keys"> (F로 전환)</span>
-        <div className="keys">
-          {mode === 'walk'
-            ? '화면 클릭 후 마우스로 시점 · WASD 이동 · Shift 달리기 · Space 점프'
-            : '화면 클릭 후 마우스로 시점 · WASD 이동 · Space/E 위 · Ctrl/Q 아래 · Shift 빠르게'}
-          {' · Esc 마우스 해제'}
-        </div>
-        <div className="attr">© OpenStreetMap contributors{SCENE_MODE === 'legacy' ? ' · Imagery © Esri' : ''}</div>
+      {/* 지도 데이터 출처 (조작 안내 상자는 없앰: 터치 버튼·키보드로 바로 조작) */}
+      <div className="pointer-events-none absolute bottom-1 left-1/2 z-10 -translate-x-1/2 text-[10px] whitespace-nowrap text-white/80 [text-shadow:0_0_3px_rgba(0,0,0,0.6)]">
+        © OpenStreetMap contributors{SCENE_MODE === 'legacy' ? ' · Imagery © Esri' : ''}
       </div>
       <button
         type="button"

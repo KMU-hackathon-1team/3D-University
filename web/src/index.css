@@ -14,23 +14,6 @@ body,
   overflow: hidden;
   font-family: system-ui, sans-serif;
 }
-.hud {
-  position: absolute;
-  right: 64px;
-  left: 12px;
-  top: 124px; /* 미니맵 아래 */
-  padding: 8px 12px;
-  background: rgba(0, 0, 0, 0.55);
-  color: #fff;
-  font-size: 13px;
-  border-radius: 8px;
-  line-height: 1.6;
-  pointer-events: none;
-}
-.hud .attr {
-  opacity: 0.7;
-  font-size: 11px;
-}
 .label {
   background: rgba(0, 32, 96, 0.8);
   color: #fff;
@@ -40,12 +23,15 @@ body,
   white-space: nowrap;
   pointer-events: none;
 }
-/* 터치 화면에선 키보드 안내 숨김 (조이스틱·점프·화면 끌기로 조작) */
-@media (pointer: coarse) {
-  .hud .keys {
-    display: none;
-  }
+/* 게임 화면: 버튼 연타·두 손가락에 페이지가 확대되거나, 길게 눌러 글자 선택·메뉴가 뜨지 않게 */
+.game {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
-.hud .mode {
-  color: #ffd65c;
+.game textarea {
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: manipulation;
 }

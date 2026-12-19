@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Map, Star, RefreshCw } from "lucide-react";
+import { Map, Star, RefreshCw, ChevronLeft } from "lucide-react";
 import type { Role, Character, OnboardingProfile } from "../types/user";
 import CharacterPreview from "../components/CharacterPreview";
 
@@ -24,6 +24,7 @@ const roles = [
 ] as const;
 
 export default function OnboardingPage({ onStart }: Props) {
+  const [step, setStep] = useState<"name" | "character">("name");
   const [name, setName] = useState("");
   const [role, setRole] = useState<Role | null>(null);
   const [character, setCharacter] = useState<Character>("rabbit");
@@ -36,12 +37,68 @@ export default function OnboardingPage({ onStart }: Props) {
     onStart({ name: name.trim(), role, character });
   };
 
+  // 피그마 순서: 01_온보딩(닉네임) → 01 온보딩 캐릭터고르기
+  if (step === "name") {
+    return (
+      <main className="mx-auto h-dvh w-full max-w-[480px] overflow-y-auto bg-[radial-gradient(ellipse_at_50%_35%,#FFFFFF_0%,#E9F6E1_55%,#CFE9C2_100%)] font-noto">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (name.trim()) setStep("character");
+          }}
+          className="flex min-h-full flex-col items-center px-6 pt-[84px] pb-[max(32px,env(safe-area-inset-bottom))] text-center"
+        >
+          <h1 className="font-jua text-[46px] leading-none text-[#2C6A1E]">찹싹맵</h1>
+          <p className="mt-3 text-[15px] text-[#4F5A48]">붙었으니, 이제 학교에 찰싹</p>
+
+          <img
+            src="/images/chaprang.webp"
+            alt="찹랑이"
+            className="mt-10 aspect-square w-[160px]"
+          />
+
+          <p className="mt-6 w-full rounded-[22px] bg-white px-5 py-4 text-[15px] leading-relaxed text-[#1D211B] shadow-[0_2px_12px_rgba(63,138,44,0.08)]">
+            <b className="text-[#3F8A2C]">합격 축하해!</b> 나는 찹랑이야. 찹쌀떡처럼 찰싹
+            붙은 너를 축하하러 왔어. 선배들이 찍어 둔 캠퍼스 명소, 같이 찾으러 가자!
+          </p>
+
+          <div className="mt-auto w-full pt-8">
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="닉네임 (예: 정릉 산책러)"
+              maxLength={12}
+              aria-label="닉네임"
+              autoComplete="off"
+              className="h-[49px] w-full rounded-[14px] border border-[#DDE3D6] bg-white px-4 text-base text-[#1D211B] outline-none placeholder:text-[#9AA094] focus:border-[#3F8A2C]"
+            />
+            <button
+              type="submit"
+              disabled={!name.trim()}
+              className="mt-4 h-[52px] w-full cursor-pointer touch-manipulation rounded-[14px] bg-[#111111] text-base font-bold text-white transition-transform active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              찹랑이랑 시작하기
+            </button>
+          </div>
+        </form>
+      </main>
+    );
+  }
+
   return (
     <main className="mx-auto h-dvh w-full max-w-[480px] overflow-y-auto bg-white font-noto text-[#453731]">
       <form
         onSubmit={handleSubmit}
-        className="flex min-h-full flex-col px-6 pt-10 pb-[max(32px,env(safe-area-inset-bottom))]"
+        className="flex min-h-full flex-col px-6 pt-6 pb-[max(32px,env(safe-area-inset-bottom))]"
       >
+        <button
+          type="button"
+          onClick={() => setStep("name")}
+          aria-label="이전 화면"
+          className="-ml-2 mb-4 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full focus-visible:outline-2"
+        >
+          <ChevronLeft size={22} aria-hidden="true" />
+        </button>
         <h1 className="font-jua text-[26px] leading-[1.3]">
           함께 탐험할
           <br />
