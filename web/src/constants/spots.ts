@@ -12,6 +12,12 @@ export const SPOTS: Record<string, Spot> = {
   // 정릉시장은 3D 캠퍼스 밖이라 없음
 }
 
+// 2D 지도(위경도) ↔ 3D 장면 좌표. scripts/fetch-campus.mjs와 같은 평면 근사 (캠퍼스 1km 안에서 오차 수 cm)
+const LAT0 = 37.61157045, LNG0 = 126.99597299999999 // data/meta.json origin
+const M_LAT = 111320, M_LNG = 111320 * Math.cos((LAT0 * Math.PI) / 180)
+export const toXZ = (lat: number, lng: number) => ({ x: (lng - LNG0) * M_LNG, z: -(lat - LAT0) * M_LAT })
+export const toLatLng = (x: number, z: number) => ({ lat: LAT0 - z / M_LAT, lng: LNG0 + x / M_LNG })
+
 /** 주소 ?place=<id>의 장소. 없거나 모르는 id면 null */
 export function spotFromUrl(search = location.search) {
   const id = new URLSearchParams(search).get('place')
