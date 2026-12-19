@@ -7,12 +7,12 @@ const UPPER = R(262, -22, 305, -4) // 7층 실험동 (서쪽 윙)
 
 export default function ScienceHall({ b }: { b: Building }) {
   const e = edgesByLength(b.footprint)
+  const roof = b.roofColor ?? '#8e8a84'
   return (
     <group>
-      <Mass footprint={b.footprint} top={21.6} facade={{ wall: '#d4cfc4', frame: '#b8b2a4', glass: '#4f6b80', winW: 3, ratio: 0.5, band: 0.45 }} roof="#8e8a84" />
-      <Mass footprint={UPPER} bottom={21.6} top={25.2} facade={{ wall: '#c9c3b6', ratio: 0.5 }} roof="#8a867f" />
+      <Mass footprint={b.footprint} top={21.6} facade={{ wall: '#d6d1c6', frame: '#b3ad9f', glass: '#4a6479', slab: '#bdb7aa', winW: 3, ratio: 0.55, band: 0.5 }} roof={roof} />
+      <Mass footprint={UPPER} bottom={21.6} top={25.2} facade={{ wall: '#cbc5b8', slab: '#b3ad9f', ratio: 0.5 }} roof={roof} />
       <Box position={[290, 27, -12]} size={[12, 3.6, 8]} color="#bdb6a8" />
-      {/* 실험실 배기/냉각 설비 */}
       <Box position={[270, 26.4, -16]} size={[6, 2.4, 4]} color="#9c9c9e" />
       <Box position={[300, 26.4, -16]} size={[6, 2.4, 4]} color="#9c9c9e" />
       <Box position={[275, 26.4, -8]} size={[3, 2.4, 3]} color="#aaaaac" />

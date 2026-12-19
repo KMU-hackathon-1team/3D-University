@@ -1,12 +1,13 @@
 import { useMemo } from 'react'
 import { Mass, Box, Entrance, edge, edgesByLength, inset, centroid, ring, type Building } from '../kit'
 
-// 경영관: 7층 박스형, 밝은 석재 + 띠창, 상부 층 한 단 후퇴, 옥상 설비
-export const meta = { height: 24 }
+// 경영관: 밝은 크림/흰색 석재 박스형, 흰 지붕, 상층 한 단 후퇴 (spec: specs/way-172646935.md)
+export const meta = { height: 20 }
 
 export default function Gyeongyeonggwan({ b }: { b: Building }) {
   const fp = b.footprint
-  const upper = useMemo(() => inset(fp, 3), [fp])
+  const roof = b.roofColor ?? '#d6d0c4'
+  const upper = useMemo(() => inset(fp, 2.5), [fp])
   const c = useMemo(() => centroid(fp), [fp])
   const front = useMemo(() => {
     const n = ring(fp).length
@@ -14,11 +15,10 @@ export default function Gyeongyeonggwan({ b }: { b: Building }) {
   }, [fp])
   return (
     <group>
-      <Mass footprint={fp} top={18} facade={{ wall: '#e4ddd0', frame: '#cfc7b8', winW: 3, ratio: 0.55, band: 0.5 }} roof="#a8a398" />
-      <Mass footprint={upper} bottom={18} top={24} facade={{ wall: '#d8d1c3', glass: '#4e6680', winW: 3, ratio: 0.8, band: 0.55 }} roof="#9d988d" parapet={0.9} />
-      <Box position={[c[0] - 8, 26, c[1] - 4]} size={[7, 4, 6]} color="#bdb7aa" />
-      <Box position={[c[0] + 9, 25.4, c[1] + 5]} size={[5, 2.8, 4]} color="#9aa0a6" />
-      <Box position={[c[0] + 2, 25.2, c[1] - 12]} size={[4, 2.4, 3]} color="#9aa0a6" />
+      <Mass footprint={fp} top={14.4} facade={{ style: 'stone', wall: '#e6e0d3', mortar: '#d2cbbb', frame: '#cfc8b9', glass: '#566f85', floorH: 3.6, winW: 3, ratio: 0.6, band: 0.5, slab: '#d8d1c2' }} roof={roof} parapet={0.8} />
+      <Mass footprint={upper} bottom={14.4} top={20} facade={{ style: 'strip', wall: '#ece7db', frame: '#d8d1c3', glass: '#4e6680', floorH: 3.6, band: 0.5 }} roof={roof} parapet={0.8} />
+      <Box position={[c[0] - 5, 21.5, c[1] - 3]} size={[6, 3, 5]} color="#d0cabd" />
+      <Box position={[c[0] + 7, 21.2, c[1] + 4]} size={[4, 2.4, 3]} color="#9aa0a6" />
       <Entrance footprint={fp} edgeIndex={front} width={8} height={4} at={0.5} />
     </group>
   )

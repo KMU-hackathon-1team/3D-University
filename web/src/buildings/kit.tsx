@@ -9,6 +9,7 @@ export type Building = {
   name: string | null
   height: number
   heightSource: string
+  roofColor?: string // 위성사진에서 뽑은 지붕 평균 색
   footprint: XZ[]
 }
 
@@ -163,25 +164,70 @@ export type FacadeOpts = {
   winW?: number // 창 하나+기둥 폭(m)
   ratio?: number // 창이 차지하는 가로 비율 0~1 (1에 가까울수록 유리 커튼월)
   band?: number // 창 세로 비율 0~1
+  /**
+   * 외벽 종류
+   * - punched: 벽에 창이 하나씩 뚫린 일반 건물 (기본)
+   * - strip: 층마다 가로로 길게 이어진 띠창
+   * - curtain: 전면 유리 커튼월 (frame = 멀리언 색)
+   * - brick: 벽돌 벽(wall=벽돌색, mortar=줄눈색) + 개별 창
+   * - stone: 석재 판 줄눈이 보이는 벽 + 개별 창
+   */
+  style?: 'punched' | 'strip' | 'curtain' | 'brick' | 'stone'
+  mortar?: string // brick/stone 줄눈 색
+  slab?: string // 층마다 바닥 슬래브 띠 색 (없으면 안 그림)
 }
 export function facadeMaterial(o: FacadeOpts = {}) {
-  const { wall = '#e6e1d6', glass = '#4e6680', frame = '#c9c3b6', floorH = 3.6, winW = 3, ratio = 0.55, band = 0.5 } = o
-  const key = `f|${wall}|${glass}|${frame}|${floorH}|${winW}|${ratio}|${band}`
+  const { wall = '#e6e1d6', glass = '#4e6680', frame = '#c9c3b6', floorH = 3.6, winW = 3, ratio = 0.55, band = 0.5, style = 'punched', mortar = '#d9d2c5', slab } = o
+  const key = `f|${wall}|${glass}|${frame}|${floorH}|${winW}|${ratio}|${band}|${style}|${mortar}|${slab}`
   if (!cache.has(key)) {
+    const S = 128 // 셀 하나(창 폭 winW × 층 높이 floorH)를 128px로 그림. 캔버스 위쪽 = 층의 위쪽
     const c = document.createElement('canvas')
-    c.width = c.height = 64
+    c.width = c.height = S
     const g = c.getContext('2d')!
-    g.fillStyle = wall; g.fillRect(0, 0, 64, 64)
-    const w = 64 * ratio, h = 64 * band, x = (64 - w) / 2, y = (64 - h) / 2
-    g.fillStyle = frame; g.fillRect(x - 2, y - 2, w + 4, h + 4)
-    g.fillStyle = glass; g.fillRect(x, y, w, h)
-    g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(x, y, w, h * 0.35) // 유리 반사
+    g.fillStyle = wall; g.fillRect(0, 0, S, S)
+    if (style === 'brick') {
+      const rows = Math.round(floorH / 0.2) // 벽돌 한 단 ≈ 0.2m
+      const rh = S / rows, bw = S / Math.max(1, Math.round(winW / 0.4))
+      g.fillStyle = mortar
+      for (let r = 0; r < rows; r++) {
+        g.fillRect(0, r * rh, S, 1)
+        for (let x = (r % 2) * (bw / 2); x < S; x += bw) g.fillRect(x, r * rh, 1, rh)
+      }
+    } else if (style === 'stone') {
+      g.fillStyle = mortar
+      for (let r = 0; r < 3; r++) g.fillRect(0, (r * S) / 3, S, 1.5)
+      g.fillRect(0, 0, 1.5, S); g.fillRect(S / 2, 0, 1.5, S)
+    }
+    const glassRect = (x: number, y: number, w: number, h: number) => {
+      g.fillStyle = glass; g.fillRect(x, y, w, h)
+      const grad = g.createLinearGradient(0, y, 0, y + h) // 유리 반사
+      grad.addColorStop(0, 'rgba(255,255,255,0.22)'); grad.addColorStop(0.5, 'rgba(255,255,255,0.04)'); grad.addColorStop(1, 'rgba(0,0,0,0.1)')
+      g.fillStyle = grad; g.fillRect(x, y, w, h)
+    }
+    if (style === 'curtain') {
+      glassRect(0, 0, S, S)
+      g.fillStyle = frame
+      g.fillRect(0, 0, S, 3); g.fillRect(0, 0, 3, S); g.fillRect(S / 2 - 1, 0, 2, S) // 멀리언
+    } else if (style === 'strip') {
+      const h = S * band, y = (S - h) / 2
+      g.fillStyle = frame; g.fillRect(0, y - 3, S, h + 6)
+      glassRect(0, y, S, h)
+      g.fillStyle = frame; g.fillRect(0, y, 2, h); g.fillRect(S / 2, y, 2, h)
+    } else {
+      const w = S * ratio, h = S * band, x = (S - w) / 2, y = (S - h) / 2
+      g.fillStyle = frame; g.fillRect(x - 3, y - 3, w + 6, h + 6)
+      glassRect(x, y, w, h)
+      g.fillStyle = frame; g.fillRect(x + w / 2 - 1, y, 2, h) // 창 가운데 문살
+      g.fillStyle = 'rgba(0,0,0,0.15)'; g.fillRect(x - 3, y + h + 3, w + 6, 2) // 창턱 그림자
+    }
+    if (slab) { g.fillStyle = slab; g.fillRect(0, S - S * 0.07, S, S * 0.07) }
     const tex = new THREE.CanvasTexture(c)
     tex.colorSpace = THREE.SRGBColorSpace
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping
     tex.repeat.set(1 / winW, 1 / floorH)
-    tex.anisotropy = 4
-    cache.set(key, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 }))
+    tex.anisotropy = 8
+    const shiny = style === 'curtain'
+    cache.set(key, new THREE.MeshStandardMaterial({ map: tex, roughness: shiny ? 0.25 : 0.85, metalness: shiny ? 0.3 : 0 }))
   }
   return cache.get(key)!
 }
