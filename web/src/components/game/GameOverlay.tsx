@@ -54,11 +54,12 @@ export default function GameOverlay({ places, capture }: { places: Place[]; capt
     .map(([id, s]) => ({ id, d: Math.hypot(s.x - pos.x, s.z - pos.z) }))
     .filter((s) => s.d <= NEAR_M)
     .sort((a, b) => a.d - b.d)[0]?.id;
-  // 같은 자리에 미션과 게시물 장소가 겹치면 미션 먼저
-  const available = missions.filter(m => !m.done && nearId &&
-    Math.hypot(m.x - pos.x, m.z - pos.z) <= (today?.radiusMeters ?? NEAR_M) &&
-    Math.hypot(m.x - SPOTS[nearId].x, m.z - SPOTS[nearId].z) < 1);
+  // 미션은 자기 좌표로만 판정 (관리 페이지에서 지도에 찍은 미션은 게시물 장소와 안 겹침). 겹치면 미션 먼저
+  const dist = (m: { x: number; z: number }) => Math.hypot(m.x - pos.x, m.z - pos.z);
+  const available = missions.filter(m => !m.done && dist(m) <= (today?.radiusMeters ?? NEAR_M))
+    .sort((a, b) => dist(a) - dist(b));
   const mission = available.find(m => m.id === target) ?? available[0];
+  const nearKey = mission?.id ?? nearId; // 팝업을 닫은 자리 기억용
   const place = places.find((p) => p.id === nearId);
   const placeId = place?.id;
   const nearPins = pins.filter((p) => Math.hypot(p.x - pos.x, p.z - pos.z) <= NEAR_M).slice(-3);
@@ -89,11 +90,11 @@ export default function GameOverlay({ places, capture }: { places: Place[]; capt
     }
   }
   useEffect(() => {
-    if (nearId !== dismissed) setDismissed(null); // 떠나면 다시 뜨게
+    if (nearKey !== dismissed) setDismissed(null); // 떠나면 다시 뜨게
     if (!nearId && (view === "sheet" || view === "write")) setView("none");
-  }, [nearId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [nearKey, nearId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const showPopup = nearId && dismissed !== nearId && view === "none";
+  const showPopup = nearKey && dismissed !== nearKey && view === "none";
 
   // 장소 근처면 그 장소 글, 아니면 지금 자리에 핀 글
   const write = () => setView("write");
@@ -130,7 +131,7 @@ export default function GameOverlay({ places, capture }: { places: Place[]; capt
     <>
       <Minimap x={pos.x} z={pos.z} near={nearId} pins={pins} />
       {showPopup && mission && (
-        <MissionPrompt mission={mission} saving={saving} dismiss={() => setDismissed(nearId)} complete={complete} />
+        <MissionPrompt mission={mission} saving={saving} dismiss={() => setDismissed(nearKey!)} complete={complete} />
       )}
       {/* G3-P 장소 근접 → 인기글 말풍선 */}
       {showPopup && !mission && place && (
@@ -176,7 +177,7 @@ export default function GameOverlay({ places, capture }: { places: Place[]; capt
 
       {/* G4 인기글 바텀시트 */}
       {view === "sheet" && place && (
-        <Sheet onClose={() => { setView("none"); setDismissed(nearId ?? null); }}>
+        <Sheet onClose={() => { setView("none"); setDismissed(nearKey ?? null); }}>
           <h2 className="font-jua text-2xl">{place.name}</h2>
           <p className="mt-1 text-xs text-[#948B84]">
             {placeCategories[place.category].label} · {place.description}
@@ -269,7 +270,7 @@ export default function GameOverlay({ places, capture }: { places: Place[]; capt
             <button
               type="button"
               autoFocus
-              onClick={() => { setView("none"); setDismissed(nearId ?? null); }}
+              onClick={() => { setView("none"); setDismissed(nearKey ?? null); }}
               className="mt-5 h-12 w-full cursor-pointer rounded-full bg-[#2B2522] font-jua text-lg text-white"
             >
               탐험 계속하기
