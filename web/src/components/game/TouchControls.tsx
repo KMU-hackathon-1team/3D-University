@@ -1,12 +1,14 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { keys, stick } from "../../input";
 
 const R = 44; // 조이스틱 손잡이가 움직이는 반경(px)
 
-/** 게임 HUD 아래쪽: 왼쪽 조이스틱(이동), 오른쪽 점프 (Figma G2) */
+/** 게임 HUD 아래쪽: 왼쪽 조이스틱(이동), 오른쪽 점프·달리기 (Figma G2) */
 export default function TouchControls() {
   const base = useRef<HTMLDivElement>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
+  const [run, setRun] = useState(false);
+  useEffect(() => () => { keys.ShiftLeft = false; }, []); // 자유 카메라로 바뀌어 사라질 때 달리기 끄기
 
   const drag = (e: React.PointerEvent) => {
     const r = base.current!.getBoundingClientRect();
@@ -25,6 +27,11 @@ export default function TouchControls() {
   };
   const jump = (on: boolean) => () => {
     keys.Space = on;
+  };
+  // 두 엄지가 조이스틱·점프에 있으니 누르고 있기 대신 한 번 눌러 켜고 끄기
+  const toggleRun = () => {
+    keys.ShiftLeft = !run;
+    setRun(!run);
   };
 
   return (
@@ -57,6 +64,16 @@ export default function TouchControls() {
         className="absolute right-6 bottom-10 z-20 flex h-16 w-16 cursor-pointer touch-none items-center justify-center rounded-full border-2 border-white/80 bg-white/70 font-jua text-sm text-[#453731] shadow-sm select-none active:scale-95"
       >
         점프
+      </button>
+
+      <button
+        type="button"
+        aria-label="달리기"
+        aria-pressed={run}
+        onClick={toggleRun}
+        className={`absolute right-24 bottom-6 z-20 flex h-14 w-14 cursor-pointer touch-none items-center justify-center rounded-full border-2 border-white/80 font-jua text-sm shadow-sm select-none active:scale-95 ${run ? "bg-[#453731] text-white" : "bg-white/70 text-[#453731]"}`}
+      >
+        달리기
       </button>
     </>
   );
