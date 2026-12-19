@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Plus } from "lucide-react";
 import MapHeader from "../components/map/MapHeader";
 import PlaceFilterBar from "../components/common/PlaceFilterBar";
@@ -10,6 +11,8 @@ import catFace from "../assets/images/cat-face.png";
 export default function MapPage() {
   const [profile] = useState(getOnboardingProfile);
   const [filter, setFilter] = useState<PlaceFilter | null>(null);
+
+  const navigate = useNavigate();
 
   const avatarSrc = profile?.character === "cat" ? catFace : rabbitFace;
 
@@ -34,8 +37,8 @@ export default function MapPage() {
 
       <button
         type="button"
-        disabled
-        className="absolute right-5 bottom-5 z-10 flex h-11 items-center gap-1.5 rounded-full bg-[#91F4A6] px-5 font-jua text-base text-[#245D31]"
+        onClick={() => navigate("/places/report")}
+        className="absolute right-5 bottom-5 z-10 flex h-11 cursor-pointer touch-manipulation items-center gap-1.5 rounded-full bg-[#91F4A6] px-5 font-jua text-base text-[#245D31] transition duration-150 hover:bg-[#79EE94] hover:shadow-md motion-safe:hover:-translate-y-0.5 motion-safe:active:translate-y-0 motion-safe:active:scale-95 focus-visible:outline-2"
       >
         <Plus size={20} strokeWidth={2} aria-hidden="true" />
         명소 제보

@@ -6,6 +6,7 @@ import OnboardingPage from "../pages/OnboardingPage";
 import BoardPage from "../pages/BoardPage";
 import MissionPage from "../pages/MissionPage";
 import MapPage from "../pages/MapPage";
+import PlaceReportPage from "../pages/PlaceReportPage";
 import type { OnboardingProfile } from "../types/user";
 
 export default function AppRouter() {
@@ -29,6 +30,17 @@ export default function AppRouter() {
       />
 
       <Route path="/explore" element={<App />} />
+
+      <Route
+        path="/places/report"
+        element={
+          isOnboarded ? (
+            <PlaceReportPage />
+          ) : (
+            <Navigate to="/onboarding" replace />
+          )
+        }
+      />
 
       <Route
         element={
