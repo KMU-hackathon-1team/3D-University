@@ -54,7 +54,7 @@ export default function PlaceFilterBar({
             type="button"
             aria-pressed={isActive}
             onClick={() => onChange(filter)}
-            className={`flex h-9 shrink-0 cursor-pointer select-none items-center gap-1.5 whitespace-nowrap rounded-full px-3 font-noto text-xs transition-colors active:scale-95 motion-reduce:transform-none focus-visible:outline-2 focus-visible:-outline-offset-2 ${
+            className={`flex h-9 shrink-0 cursor-pointer select-none items-center gap-1.5 whitespace-nowrap rounded-full px-3 font-noto text-xs transition duration-150 motion-safe:active:scale-95 focus-visible:outline-2 focus-visible:-outline-offset-2 ${
               isActive ? activeStyle : inactiveStyle
             }`}
           >

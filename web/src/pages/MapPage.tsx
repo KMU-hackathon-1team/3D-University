@@ -116,7 +116,7 @@ export default function MapPage({ places }: { places: Place[] }) {
       </div>
 
       {selected ? (
-        <div className="absolute inset-x-0 bottom-0 z-20 rounded-t-[28px] bg-white px-5 pt-3 pb-5 shadow-[0_-6px_24px_rgba(0,0,0,0.08)]">
+        <div className="absolute inset-x-0 bottom-0 z-20 rounded-t-[28px] bg-white px-5 pt-3 pb-5 shadow-[0_-6px_24px_rgba(0,0,0,0.08)] motion-safe:animate-[map-card-enter_180ms_ease-out_both]">
           <button
             type="button"
             aria-label="장소 카드 닫기"

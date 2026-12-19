@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ChangeEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { Camera, Check, MapPin, X } from "lucide-react";
+import { Camera, Check, MapPin, X, LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
 import PlaceFilterBar from "../components/common/PlaceFilterBar";
 import CampusMap from "../components/map/CampusMap";
@@ -88,7 +88,9 @@ export default function PlaceReportPage() {
       toast.success("제보했어요! 확인되면 지도에 핀이 생겨요");
       navigate("/", { replace: true });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "제보에 실패했어요.");
+      toast.error(
+        error instanceof Error ? error.message : "제보에 실패했어요.",
+      );
     } finally {
       setSaving(false);
     }
@@ -251,7 +253,18 @@ export default function PlaceReportPage() {
             aria-describedby="report-status"
             className="mt-3 h-[52px] w-full rounded-full bg-[#101010] font-jua text-base text-white disabled:cursor-not-allowed disabled:opacity-40"
           >
-            {saving ? "보내는 중…" : "제보하기"}
+            {saving ? (
+              <span className="flex items-center justify-center gap-2">
+                <LoaderCircle
+                  size={18}
+                  className="motion-safe:animate-spin"
+                  aria-hidden="true"
+                />
+                보내는 중…
+              </span>
+            ) : (
+              "제보하기"
+            )}
           </button>
 
           <p
