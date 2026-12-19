@@ -146,4 +146,30 @@ class ApiApplicationTests {
                 .andExpect(jsonPath("$.items.length()").value(6))
                 .andExpect(jsonPath("$.items[5].nearby").value(true));
     }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void pins() throws Exception {
+        var me = mvc.perform(get("/api/profile")).andReturn().getResponse().getCookie("campus_visitor");
+        String body = "{\"text\":\"여기 벤치 좋아요\",\"tag\":\"혼밥\",\"x\":10,\"z\":-20}";
+        mvc.perform(post("/api/pins").contentType("application/json").content(body)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/pins").cookie(me).contentType("application/json").content(body))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.author").value("나"));
+        mvc.perform(get("/api/pins")).andExpect(jsonPath("$[0].text").value("[혼밥] 여기 벤치 좋아요"))
+                .andExpect(jsonPath("$[0].author").value("익명"));
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void adminPlace() throws Exception {
+        var me = mvc.perform(get("/api/profile")).andReturn().getResponse().getCookie("campus_visitor");
+        String place = "{\"name\":\"뒷산 벤치\",\"category\":\"cat\",\"x\":-50,\"z\":-120}";
+        var res = mvc.perform(post("/api/places").contentType("application/json").content(place))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.category").value("cat")).andReturn().getResponse();
+        String id = mapper.readTree(res.getContentAsByteArray()).get("id").asString();
+        mvc.perform(post("/api/places").contentType("application/json").content(place.replace("\"cat\"","\"dog\"")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/places/" + id + "/posts").cookie(me).contentType("application/json")
+                .content("{\"text\":\"고양이 자주 와요\",\"x\":-50,\"z\":-120}")).andExpect(status().isCreated());
+    }
 }

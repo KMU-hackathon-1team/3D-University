@@ -133,6 +133,32 @@ class PlaceController {
                 .header("X-Content-Type-Options","nosniff").body(photo.bytes);
     }
 
+    record NewPlace(String name, String category, String description, Double x, Double z) {}
+
+    // shortcut: 인증 없는 데모 데이터 입력용 (/admin/posts), 승인 없이 바로 지도에 뜸. 운영 전엔 막기
+    @PostMapping("/places")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Transactional
+    public Place addPlace(@RequestBody NewPlace in) {
+        if (in.x == null || in.z == null || !Double.isFinite(in.x) || !Double.isFinite(in.z)
+                || Math.abs(in.x)>419 || Math.abs(in.z)>345) throw ApiError.invalid("position");
+        if (in.name == null || in.name.isBlank() || in.name.length()>40) throw ApiError.invalid("name");
+        if (in.description != null && in.description.length()>200) throw ApiError.invalid("description");
+        if (in.category == null || !CATEGORIES.contains(in.category)) throw ApiError.invalid("category");
+        var r = new PlaceReport();
+        r.visitorId = visitor.id();
+        r.x = in.x;
+        r.z = in.z;
+        r.lat = 37.61157045 - in.z / 111320;
+        r.lng = 126.995973 + in.x / (111320 * Math.cos(Math.toRadians(37.61157045)));
+        r.name = in.name.strip();
+        r.category = in.category;
+        r.memo = in.description == null ? "" : in.description.strip();
+        r.approved = true;
+        db.persist(r);
+        return find("report-" + r.id);
+    }
+
     @PostMapping(value="/place-reports", consumes="multipart/form-data")
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
