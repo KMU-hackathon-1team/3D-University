@@ -4,6 +4,7 @@ import { Environment, Sky, useProgress } from '@react-three/drei'
 import { useNavigate } from 'react-router-dom'
 import { X } from 'lucide-react'
 import { spotFromUrl } from './constants/spots'
+import TouchControls from './components/game/TouchControls'
 import { Physics } from '@react-three/rapier'
 import { attachInput, mode as inputMode } from './input'
 import { carveCorridors, flattenToEdge, setTerrain, sinkTo } from './terrain'
@@ -60,7 +61,7 @@ export default function App() {
   return (
     // 다른 화면과 같은 모바일 폭 틀 (하단바 없이 전체화면 게임)
     <div className="relative mx-auto h-dvh w-full max-w-[480px] overflow-hidden bg-[#E7F3F8]">
-      <Canvas shadows camera={{ fov: 60, near: 0.3, far: 3000 }}>
+      <Canvas shadows camera={{ fov: 60, near: 0.3, far: 3000 }} style={{ touchAction: 'none' }}>
         <Input onMode={setMode} />
         <Sky sunPosition={[120, 200, 80]} />
         <fog attach="fog" args={['#cfe0ee', 350, 1500]} />
@@ -84,8 +85,8 @@ export default function App() {
         <FreeCam />
       </Canvas>
       <div className="hud">
-        <b>3D 국민대학교</b> · <span className="mode">{mode === 'walk' ? '걷기 모드' : '자유 카메라'}</span> (F로 전환)
-        <div>
+        <b>3D 국민대학교</b> · <span className="mode">{mode === 'walk' ? '걷기 모드' : '자유 카메라'}</span><span className="keys"> (F로 전환)</span>
+        <div className="keys">
           {mode === 'walk'
             ? '화면 클릭 후 마우스로 시점 · WASD 이동 · Shift 달리기 · Space 점프'
             : '화면 클릭 후 마우스로 시점 · WASD 이동 · Space/E 위 · Ctrl/Q 아래 · Shift 빠르게'}
@@ -101,6 +102,7 @@ export default function App() {
       >
         <X size={20} aria-hidden="true" />
       </button>
+      {mode === 'walk' && <TouchControls />}
       {loading && <Loading progress={data ? progress : 0} />}
     </div>
   )
