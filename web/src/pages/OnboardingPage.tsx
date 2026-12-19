@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Map, Star } from "lucide-react";
 import type { Role, OnboardingProfile } from "../types/user";
+import CharacterPreview from "../components/CharacterPreview";
 
 type Props = {
   onStart: (profile: OnboardingProfile) => void;
@@ -50,7 +51,9 @@ export default function OnboardingPage({ onStart }: Props) {
           미션을 깨면 옷과 소품을 얻어 꾸밀 수 있어요
         </p>
 
-        <div className="relative mt-4 h-[216px] shrink-0 rounded-[28px] bg-[#E9E9E9]">
+        <div className="relative mt-4 h-[216px] shrink-0 overflow-hidden rounded-[28px] bg-[#E9E9E9]">
+          <CharacterPreview />
+
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
