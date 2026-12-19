@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import App from "../App";
+import MainLayout from "../layouts/MainLayout";
 import OnboardingPage from "../pages/OnboardingPage";
 import type { OnboardingProfile } from "../types/user";
 
@@ -23,10 +24,30 @@ export default function AppRouter() {
         path="/onboarding"
         element={<OnboardingPage onStart={handleStart} />}
       />
+
       <Route
-        path="/"
-        element={isOnboarded ? <App /> : <Navigate to="/onboarding" replace />}
-      />
+        element={
+          isOnboarded ? <MainLayout /> : <Navigate to="/onboarding" replace />
+        }
+      >
+        <Route
+          index
+          element={
+            <div className="relative h-full">
+              <App />
+            </div>
+          }
+        />
+        <Route
+          path="/board"
+          element={<div className="p-6 font-jua text-xl">게시판</div>}
+        />
+        <Route
+          path="/mypage"
+          element={<div className="p-6 font-jua text-xl">내 정보</div>}
+        />
+      </Route>
+
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
