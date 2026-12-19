@@ -103,4 +103,34 @@ class ApiApplicationTests {
         mvc.perform(options(POSTS).header("Origin","https://example.org")
                 .header("Access-Control-Request-Method","POST")).andExpect(status().isForbidden());
     }
+
+    @Test
+    void dailyMissions() throws Exception {
+        String base = "/api/missions";
+        var me = mvc.perform(get(base).param("x","74").param("z","-33"))
+                .andExpect(jsonPath("$.recommendedId").value("m2"))
+                .andExpect(jsonPath("$.items.length()").value(5))
+                .andReturn().getResponse().getCookie("campus_visitor");
+        mvc.perform(get(base).param("x","0")).andExpect(status().isBadRequest());
+        String start = base + "/m1/start", complete = base + "/m1/complete";
+        String photo = "{\"x\":110,\"z\":214,\"action\":\"PHOTO\"}";
+        mvc.perform(put(start).contentType("application/json").content(photo)).andExpect(status().isUnauthorized());
+        mvc.perform(put(start).cookie(me).contentType("application/json").content("{\"x\":111,\"z\":214}"))
+                .andExpect(jsonPath("$.code").value("OUT_OF_RANGE"));
+        mvc.perform(put(complete).cookie(me).contentType("application/json").content(photo))
+                .andExpect(jsonPath("$.code").value("MISSION_NOT_STARTED"));
+        for (int i=0;i<2;i++)
+            mvc.perform(put(start).cookie(me).contentType("application/json").content(photo))
+                    .andExpect(jsonPath("$.started").value(true));
+        mvc.perform(put(complete).cookie(me).contentType("application/json").content(photo.replace("PHOTO","GREET")))
+                .andExpect(jsonPath("$.code").value("INVALID_ACTION"));
+        for (int i=0;i<2;i++)
+            mvc.perform(put(complete).cookie(me).contentType("application/json").content(photo))
+                    .andExpect(jsonPath("$.newlyCompleted").value(i==0));
+        mvc.perform(get(base).cookie(me).param("filter","done")).andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.doneCount").value(1)).andExpect(jsonPath("$.totalCount").value(5));
+        mvc.perform(get(base).cookie(me).param("filter","todo").param("x","95").param("z","214"))
+                .andExpect(jsonPath("$.recommendedId").value("m4")).andExpect(jsonPath("$.items.length()").value(4));
+        mvc.perform(get(base)).andExpect(jsonPath("$.doneCount").value(0));
+    }
 }

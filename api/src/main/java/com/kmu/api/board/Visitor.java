@@ -10,11 +10,11 @@ import java.util.UUID;
 
 @Component
 @RequestScope
-class Visitor {
+public class Visitor {
     private final UUID id;
     private boolean existing;
 
-    UUID require() {
+    public UUID require() {
         if (!existing) throw new BoardError(401, "INVALID_USER_TOKEN", "사용자 식별 정보가 없거나 유효하지 않습니다.", null);
         return id;
     }
@@ -37,7 +37,7 @@ class Visitor {
                 .sameSite("Lax").maxAge(Duration.ofDays(365)).build().toString());
     }
 
-    UUID id() {
+    public UUID id() {
         return id;
     }
 }
