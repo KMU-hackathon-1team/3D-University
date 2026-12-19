@@ -1,0 +1,25 @@
+// 3D 캠퍼스 안 장소 위치 인덱스. 키 = 게시판 장소 id (mocks/places), 'gate' = 정문
+// 좌표는 장면 좌표(m): x 동쪽, z 남쪽, 원점 = data/meta.json origin. 위치는 지도에서 눈대중으로 잡은 값
+// shortcut: 손으로 넣은 목업 좌표, 백엔드에 장소 위치(위경도)가 생기면 그걸 장면 좌표로 바꿔 쓰기
+export type Spot = { name: string; x: number; z: number }
+
+export const SPOTS: Record<string, Spot> = {
+  gate: { name: '정문', x: 95, z: 214 },
+  '1': { name: '플레이스엔', x: 115, z: 35 }, // 본부관 앞 (기본 시작 위치)
+  '2': { name: '지하세계', x: 80, z: 208 }, // 정문 앞
+  '3': { name: '꿀사발 떡볶이', x: 45, z: 262 }, // 정문 건너편
+  '4': { name: '천원의 아침', x: -18, z: 152 }, // 종합복지관 학생식당 앞
+  // 정릉시장은 3D 캠퍼스 밖이라 없음
+}
+
+// 2D 지도(위경도) ↔ 3D 장면 좌표. scripts/fetch-campus.mjs와 같은 평면 근사 (캠퍼스 1km 안에서 오차 수 cm)
+const LAT0 = 37.61157045, LNG0 = 126.99597299999999 // data/meta.json origin
+const M_LAT = 111320, M_LNG = 111320 * Math.cos((LAT0 * Math.PI) / 180)
+export const toXZ = (lat: number, lng: number) => ({ x: (lng - LNG0) * M_LNG, z: -(lat - LAT0) * M_LAT })
+export const toLatLng = (x: number, z: number) => ({ lat: LAT0 - z / M_LAT, lng: LNG0 + x / M_LNG })
+
+/** 주소 ?place=<id>의 장소. 없거나 모르는 id면 null */
+export function spotFromUrl(search = location.search) {
+  const id = new URLSearchParams(search).get('place')
+  return id && SPOTS[id] ? { id, ...SPOTS[id] } : null
+}
