@@ -2,7 +2,11 @@ import { useEffect, useState } from "react";
 import type { ChangeEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { Camera, Check, MapPin, X } from "lucide-react";
+import { toast } from "sonner";
 import PlaceFilterBar from "../components/common/PlaceFilterBar";
+import CampusMap from "../components/map/CampusMap";
+import { SPOTS } from "../constants/spots";
+import { api } from "../api";
 import type { PlaceCategory } from "../types/place";
 
 type AttachedPhoto = {
@@ -10,8 +14,19 @@ type AttachedPhoto = {
   url: string;
 };
 
-const MAX_PHOTO_SIZE = 10 * 1024 * 1024;
-const ACCEPTED_PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
+// 서버(ReportPhoto)가 받는 형식·크기
+const MAX_PHOTO_SIZE = 5 * 1024 * 1024;
+const ACCEPTED_PHOTO_TYPES = ["image/jpeg", "image/png", "image/gif"];
+const SNAP_M = 30; // 핀이 이 거리 안이면 그 장소에 대한 제보로 맞춤
+const START = { x: 70, z: 60 };
+
+/** 지도 가운데에서 가장 가까운 등록 장소 (30m 안일 때만) */
+function snapTo(x: number, z: number) {
+  const [best] = Object.entries(SPOTS)
+    .map(([id, s]) => ({ id, ...s, d: Math.hypot(s.x - x, s.z - z) }))
+    .sort((a, b) => a.d - b.d);
+  return best && best.d < SNAP_M ? best : null;
+}
 
 export default function PlaceReportPage() {
   const navigate = useNavigate();
@@ -21,6 +36,11 @@ export default function PlaceReportPage() {
   const [description, setDescription] = useState("");
   const [photo, setPhoto] = useState<AttachedPhoto | null>(null);
   const [photoError, setPhotoError] = useState("");
+  const [focus] = useState(START);
+  const [center, setCenter] = useState(START);
+  const [saving, setSaving] = useState(false);
+
+  const snapped = snapTo(center.x, center.z);
 
   const isFormValid =
     category !== null &&
@@ -35,12 +55,12 @@ export default function PlaceReportPage() {
     if (!file) return;
 
     if (!ACCEPTED_PHOTO_TYPES.includes(file.type)) {
-      setPhotoError("JPG, PNG, WEBP 이미지만 첨부할 수 있어요.");
+      setPhotoError("JPG, PNG, GIF 이미지만 첨부할 수 있어요.");
       return;
     }
 
     if (file.size > MAX_PHOTO_SIZE) {
-      setPhotoError("사진은 10MB 이하로 첨부해 주세요.");
+      setPhotoError("사진은 5MB 이하로 첨부해 주세요.");
       return;
     }
 
@@ -49,6 +69,29 @@ export default function PlaceReportPage() {
       file,
       url: URL.createObjectURL(file),
     });
+  };
+
+  const submit = async () => {
+    if (!isFormValid || saving || category === null) return;
+    const at = snapped ?? center;
+    const body = new FormData();
+    if (snapped) body.set("placeId", snapped.id);
+    body.set("x", String(at.x));
+    body.set("z", String(at.z));
+    body.set("category", category);
+    body.set("name", placeName.trim());
+    body.set("memo", description.trim());
+    if (photo) body.set("photo", photo.file);
+    setSaving(true);
+    try {
+      await api("place-reports", { method: "POST", body });
+      toast.success("제보했어요! 확인되면 지도에 핀이 생겨요");
+      navigate("/", { replace: true });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "제보에 실패했어요.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   useEffect(() => {
@@ -77,10 +120,25 @@ export default function PlaceReportPage() {
           aria-label="장소 위치 선택"
           className="relative mt-8 flex h-[180px] shrink-0 items-center justify-center overflow-hidden rounded-[22px] bg-[#E7F3F8]"
         >
-          <MapPin size={36} className="text-[#39D65A]" aria-hidden="true" />
+          <CampusMap
+            focus={focus}
+            onScroll={setCenter}
+            className="absolute inset-0"
+          />
+          {/* 지도는 움직이고 핀은 가운데 고정 */}
+          <MapPin
+            size={36}
+            className="pointer-events-none relative -translate-y-1/2 text-[#39D65A]"
+            aria-hidden="true"
+          />
 
-          <span className="absolute bottom-3 rounded-full bg-white/90 px-4 py-2 text-[11px] text-[#675A52]">
-            위치 선택은 지도 연동 후 가능해요
+          <span
+            aria-live="polite"
+            className="pointer-events-none absolute bottom-3 rounded-full bg-white/90 px-4 py-2 text-[11px] text-[#675A52]"
+          >
+            {snapped
+              ? `${snapped.name} 근처로 맞춰졌어요`
+              : "지도를 움직여 핀 위치를 맞춰 주세요"}
           </span>
         </section>
 
@@ -111,6 +169,7 @@ export default function PlaceReportPage() {
             type="text"
             value={placeName}
             onChange={(e) => setPlaceName(e.target.value)}
+            maxLength={40}
             placeholder="장소 이름을 입력해 주세요"
             autoComplete="off"
             required
@@ -125,7 +184,7 @@ export default function PlaceReportPage() {
             <label className="flex h-[72px] w-[72px] shrink-0 cursor-pointer touch-manipulation items-center justify-center rounded-2xl border border-[#E8E1D8] bg-[#F3F3F1] text-[#9A928B] transition duration-150 hover:bg-[#E9E9E7] motion-safe:active:scale-95 focus-within:ring-2 focus-within:ring-[#568849]">
               <input
                 type="file"
-                accept="image/jpeg,image/png,image/webp"
+                accept="image/jpeg,image/png,image/gif"
                 aria-label={photo ? "사진 변경" : "사진 첨부"}
                 onChange={handlePhotoChange}
                 className="sr-only"
@@ -171,6 +230,7 @@ export default function PlaceReportPage() {
             aria-label="장소 설명"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
+            maxLength={200}
             placeholder="이 장소만의 특별한 꿀팁을 알려주세요."
             rows={3}
             required
@@ -186,11 +246,12 @@ export default function PlaceReportPage() {
 
           <button
             type="button"
-            disabled
+            disabled={!isFormValid || saving}
+            onClick={submit}
             aria-describedby="report-status"
             className="mt-3 h-[52px] w-full rounded-full bg-[#101010] font-jua text-base text-white disabled:cursor-not-allowed disabled:opacity-40"
           >
-            제보하기
+            {saving ? "보내는 중…" : "제보하기"}
           </button>
 
           <p
@@ -199,7 +260,7 @@ export default function PlaceReportPage() {
             className="mt-2 text-center text-[11px] text-[#9A928B]"
           >
             {isFormValid
-              ? "등록은 지도 및 API 연동 후 가능해요."
+              ? "사진이 없으면 등록된 장소의 3D 장면을 보여줘요."
               : "카테고리, 장소 이름, 설명을 입력해 주세요."}
           </p>
         </div>
