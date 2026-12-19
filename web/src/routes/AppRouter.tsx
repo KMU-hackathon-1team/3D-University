@@ -25,6 +25,9 @@ export default function AppRouter() {
         element={<OnboardingPage onStart={handleStart} />}
       />
 
+      {/* 3D 자유 탐색 전체 화면: 웹 UI 경로(/, /board, /mypage …)와 겹치지 않게 따로 둔다 */}
+      <Route path="/explore" element={<App />} />
+
       <Route
         element={
           isOnboarded ? <MainLayout /> : <Navigate to="/onboarding" replace />
