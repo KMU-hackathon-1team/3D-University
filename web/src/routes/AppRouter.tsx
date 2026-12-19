@@ -4,6 +4,7 @@ import App from "../App";
 import MainLayout from "../layouts/MainLayout";
 import OnboardingPage from "../pages/OnboardingPage";
 import BoardPage from "../pages/BoardPage";
+import MissionPage from "../pages/MissionPage";
 import MapPage from "../pages/MapPage";
 import PlaceReportPage from "../pages/PlaceReportPage";
 import type { OnboardingProfile } from "../types/user";
@@ -48,10 +49,7 @@ export default function AppRouter() {
       >
         <Route index element={<MapPage />} />
         <Route path="/board" element={<BoardPage />} />
-        <Route
-          path="/mypage"
-          element={<div className="p-6 font-jua text-xl">내 정보</div>}
-        />
+        <Route path="/missions" element={<MissionPage />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

@@ -23,7 +23,6 @@ export default function MapPage() {
           <MapHeader
             nickname={profile?.name ?? "닉네임"}
             avatarSrc={avatarSrc}
-            points={1240}
           />
         </div>
 

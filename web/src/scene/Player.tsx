@@ -5,8 +5,10 @@ import { useGLTF } from '@react-three/drei'
 import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from '@react-three/rapier'
 import * as THREE from 'three'
 import { keys, look, mode } from '../input'
+import { spotFromUrl } from '../constants/spots'
 
-export const SPAWN = { x: 115, y: 3, z: 35 } // 본부관 앞 (y는 땅 높이를 읽은 뒤 정함)
+const HOME = { x: 115, z: 35 } // 본부관 앞
+export const SPAWN = { ...HOME, y: 3 } // ?place=<id>면 그 장소 (y는 땅 높이를 읽은 뒤 정함)
 /** 플레이어(걷기 모드) 또는 자유 카메라 위치. 라벨 거리·그림자 중심에 씀 */
 export const focus = new THREE.Vector3(SPAWN.x, 0, SPAWN.z)
 
@@ -38,7 +40,11 @@ export function Player() {
   const phase = useRef(0), amp = useRef(0)
   const ctrl = useRef<ReturnType<typeof world.createCharacterController> | null>(null)
   // effect 안에서 생성: StrictMode의 cleanup→재실행에도 해제된 컨트롤러를 쓰지 않게
-  useMemo(() => { SPAWN.y = heightAt(SPAWN.x, SPAWN.z) + 2 }, [])
+  useMemo(() => {
+    const { x, z } = spotFromUrl() ?? HOME // 페이지 이동 없이 다시 들어와도 매번 주소를 읽음
+    Object.assign(SPAWN, { x, z, y: heightAt(x, z) + 2 })
+    focus.set(x, 0, z)
+  }, [])
   useEffect(() => {
     const c = world.createCharacterController(0.05)
     c.enableAutostep(0.6, 0.3, true) // 모델 부지 단(본부관 앞 포장 단 0.55m 등)을 걸어서 넘게
