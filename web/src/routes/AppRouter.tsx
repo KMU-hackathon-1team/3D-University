@@ -33,14 +33,8 @@ export default function AppRouter() {
           isOnboarded ? <MainLayout /> : <Navigate to="/onboarding" replace />
         }
       >
-        <Route
-          index
-          element={
-            <div className="relative h-full">
-              <App />
-            </div>
-          }
-        />
+        {/* 메인 화면은 아직 없음: 3D 공간은 /explore 에만 둔다 */}
+        <Route index element={null} />
         <Route
           path="/board"
           element={<div className="p-6 font-jua text-xl">게시판</div>}
