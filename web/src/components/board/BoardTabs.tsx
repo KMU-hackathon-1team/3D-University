@@ -7,7 +7,7 @@ type Props = {
 
 const tabs = [
   { value: "ranking", label: "명소 랭킹" },
-  { value: "tips", label: "질문 · 꿀팁" },
+  { value: "tips", label: "질문" },
 ] as const;
 
 export default function BoardTabs({ selected, onChange }: Props) {
@@ -15,7 +15,7 @@ export default function BoardTabs({ selected, onChange }: Props) {
     <div
       role="group"
       aria-label="게시판 메뉴"
-      className="grid grid-cols-2 rounded-full bg-[#E5E8E4] p-1"
+      className="grid shrink-0 grid-cols-2 rounded-full bg-[#E5E8E4] p-1"
     >
       {tabs.map(({ value, label }) => (
         <button
