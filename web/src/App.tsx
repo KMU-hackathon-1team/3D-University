@@ -29,9 +29,9 @@ const area = (p: [number, number][]) => Math.abs(p.reduce((s, [x, z], i) => s + 
 
 type Data = { meta: Meta; buildings: Building[]; paths: PathData[]; greens: Green[]; details: Details }
 
-function Input({ onMode }: { onMode: (m: 'walk' | 'free') => void }) {
+function Input() {
   const { gl } = useThree()
-  useEffect(() => attachInput(gl.domElement, onMode), [gl, onMode])
+  useEffect(() => attachInput(gl.domElement), [gl])
   return null
 }
 
@@ -44,7 +44,7 @@ function FirstFrames({ onReady }: { onReady: () => void }) {
 
 export default function App({ places }: { places: Place[] }) {
   const [data, setData] = useState<Data | null>(null)
-  const [mode, setMode] = useState<'walk' | 'free'>(inputMode.current)
+  const mode = inputMode.current // ?cam= 으로 들어왔을 때만 자유 카메라
   const navigate = useNavigate()
   const capture = useRef<() => string>(() => '')
   const { active, progress } = useProgress() // GLB·텍스처 로딩
@@ -84,7 +84,7 @@ export default function App({ places }: { places: Place[] }) {
           return gl.domElement.toDataURL("image/jpeg", 0.9)
         }
       }} shadows dpr={[1, touch ? 1.5 : 2]} camera={{ fov: 60, near: 0.3, far: 3000 }} style={{ touchAction: 'none' }}>
-        <Input onMode={setMode} />
+        <Input />
         <Sky sunPosition={[120, 200, 80]} />
         <fog attach="fog" args={['#cfe0ee', 350, 1500]} />
         <Sun />

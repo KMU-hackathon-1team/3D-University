@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from '@react-three/rapier'
 import * as THREE from 'three'
-import { keys, look, mode, stick } from '../input'
+import { fly, keys, look, mode, stick } from '../input'
 import { spotFromUrl } from '../constants/spots'
 
 const HOME = { x: 115, z: 35 } // 본부관 앞
@@ -72,7 +72,9 @@ export function Player() {
     dir.copy(fwd).multiplyScalar(f).addScaledVector(right, s)
     if (dir.lengthSq() > 0) dir.normalize().multiplyScalar(speed * dt)
 
-    if (controller.computedGrounded()) vy.current = walking && keys.Space ? 7 : -1
+    const flying = walking && fly.on
+    if (flying) vy.current = ((keys.Space || keys.KeyE ? 1 : 0) - (keys.KeyQ ? 1 : 0)) * 8
+    else if (controller.computedGrounded()) vy.current = walking && keys.Space ? 7 : -1
     else vy.current -= 20 * dt
     controller.computeColliderMovement(rb.collider(0), { x: dir.x, y: vy.current * dt, z: dir.z })
     const m = controller.computedMovement()
@@ -91,9 +93,9 @@ export function Player() {
     const g = model.current
     if (g) {
       const moving = dir.lengthSq() > 0
-      amp.current = THREE.MathUtils.damp(amp.current, moving ? 1 : 0, 10, dt)
+      amp.current = THREE.MathUtils.damp(amp.current, moving || flying ? 1 : 0, 10, dt) // 날 땐 제자리에서도 발을 저음
+      if (moving || flying) phase.current += dt * (speed > 6 ? 16 : 11)
       if (moving) {
-        phase.current += dt * (speed > 6 ? 16 : 11)
         const yaw = Math.atan2(dir.x, dir.z)
         let d = yaw - g.rotation.y
         d = Math.atan2(Math.sin(d), Math.cos(d)) // 가까운 쪽으로 회전
