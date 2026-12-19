@@ -3,8 +3,11 @@ export type Terrain = { nx: number; nz: number; pad: number; cellX: number; cell
 
 let T: Terrain | null = null
 let W = 0
+/** 고도차 배율: 고도 데이터의 높이차가 실제보다 커 보여서 줄임 (1 = 원본). 건물 바닥·계단·길은 이 값을 따라 다시 계산됨 */
+export const TERRAIN_SCALE = 0.8
+
 export function setTerrain(t: Terrain, flats: [number, number][][] = []) {
-  T = { ...t, heights: t.heights.slice() }
+  T = { ...t, heights: t.heights.map((h) => h * TERRAIN_SCALE) } // terrain.json 높이는 bbox 최저점이 0
   W = t.nx + 1 + 2 * t.pad
   for (const f of flats) flatten(f)
 }
