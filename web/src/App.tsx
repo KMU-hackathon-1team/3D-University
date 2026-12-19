@@ -3,7 +3,7 @@ import type { Place } from './types/place'
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Environment, Sky, useProgress } from '@react-three/drei'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { X } from 'lucide-react'
 import { spotFromUrl } from './constants/spots'
 import TouchControls from './components/game/TouchControls'
@@ -43,10 +43,15 @@ function FirstFrames({ onReady }: { onReady: () => void }) {
   return null
 }
 
-export default function App({ places }: { places: Place[] }) {
+/** visible=false: 로비에 나가 있는 동안 숨겨 두고 그리기만 멈춤 (다시 들어오면 불러오기 없이 바로) */
+export default function App({ places, visible = true }: { places: Place[]; visible?: boolean }) {
   const [data, setData] = useState<Data | null>(null)
   const mode = inputMode.current // ?cam= 으로 들어왔을 때만 자유 카메라
   const navigate = useNavigate()
+  // 다시 들어올 때 주소(?place, ?mission)가 바뀌었으면 그 장소에서 다시 시작
+  const { search } = useLocation()
+  const entry = useRef(search)
+  if (visible) entry.current = search
   const capture = useRef<() => string>(() => '')
   const { active, progress } = useProgress() // GLB·텍스처 로딩
   const [drawn, setDrawn] = useState(false)
@@ -78,14 +83,14 @@ export default function App({ places }: { places: Place[] }) {
 
   return (
     // 다른 화면과 같은 모바일 폭 틀 (하단바 없이 전체화면 게임)
-    <div className="game relative mx-auto h-dvh w-full max-w-[480px] overflow-hidden bg-[#E7F3F8]">
-      <Canvas onCreated={({ gl, scene, camera }) => {
+    <div hidden={!visible} className="game relative mx-auto h-dvh w-full max-w-[480px] overflow-hidden bg-[#E7F3F8]">
+      <Canvas frameloop={visible ? 'always' : 'never'} onCreated={({ gl, scene, camera }) => {
         capture.current = () => {
           gl.render(scene, camera)
           return gl.domElement.toDataURL("image/jpeg", 0.9)
         }
       }} shadows dpr={[1, touch ? 1.5 : 2]} camera={{ fov: 60, near: 0.3, far: 3000 }} style={{ touchAction: 'none' }}>
-        <Input />
+        {visible && <Input />}
         <Sky sunPosition={[120, 200, 80]} />
         <fog attach="fog" args={['#cfe0ee', 350, 1500]} />
         <Sun />
@@ -99,7 +104,7 @@ export default function App({ places }: { places: Place[] }) {
                 {!KMU && <Courts meta={data.meta} courts={data.details.lines.filter((l) => l.kind === 'pitch:basketball').map((l) => l.points)} />}
                 <Buildings buildings={data.buildings} />
                 {!KMU && <Streets paths={data.paths} details={data.details} buildings={data.buildings} />}
-                <Player />
+                <Player key={entry.current} />
                 {mode === 'walk' && <Suspense fallback={null}><MissionMarks /><PostBoards /></Suspense>}
                 <Labels buildings={KMU ? data.buildings.filter((b) => MODELS[b.id]) : data.buildings} />
               </Physics>
@@ -123,8 +128,8 @@ export default function App({ places }: { places: Place[] }) {
       >
         <X size={20} aria-hidden="true" />
       </button>
-      {mode === 'walk' && done && <TouchControls />}
-      {!SHOT && done && mode === 'walk' && <GameOverlay places={places} capture={() => capture.current()} />}
+      {visible && mode === 'walk' && done && <TouchControls />}
+      {visible && !SHOT && done && mode === 'walk' && <GameOverlay key={entry.current} places={places} capture={() => capture.current()} />}
       {!done && <Loading progress={shown.current} />}
     </div>
   )
