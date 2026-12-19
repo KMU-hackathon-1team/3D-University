@@ -24,3 +24,10 @@ export type Place = {
   imageUrl?: string | null;
   badge?: PlaceBadge | null;
 };
+
+export type PlaceInfo = {
+  representativeMenu: string;
+  priceRange: string;
+  businessHours: string;
+  hoursNote: string;
+};

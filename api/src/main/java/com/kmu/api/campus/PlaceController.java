@@ -15,11 +15,22 @@ class PlaceController {
                  int recommendationCount, int seniorRecommendationCount, String updatedLabel,
                  String badge, String imageUrl, Double x, Double z, String shotId) {}
     record Tip(String id, String placeId, String emoji, String text, int likes, String author, boolean senior) {}
-    record Detail(Place place, boolean liked, List<Tip> posts) {}
+    record PlaceInfo(String representativeMenu, String priceRange,
+                     String businessHours, String hoursNote) {}
+    record Detail(Place place, boolean liked, List<Tip> posts, PlaceInfo info) {}
     record Favorite(boolean liked) {}
     record Receipt(long reportId, String status, Instant createdAt) {}
+
     static final Set<String> CATEGORIES = Set.of("food","date","cat","freeTime","solo","photo");
     private static final Set<String> LANDMARKS = Set.of("gate","mirae","bugak","library","gonghak");
+
+    private static final Map<String, PlaceInfo> PLACE_INFO = Map.of(
+        "플레이스엔", new PlaceInfo("연유바게트","3,300원 (대표 메뉴)","확인 필요","학기·방학별 운영시간 상이"),
+        "지하세계", new PlaceInfo("점포별 상이","점포별 상이","점포별 상이","배밭골 식당가"),
+        "꿀사발 떡볶이", new PlaceInfo("국물떡볶이","7,500~16,000원","10:00~21:00","일요일 영업 여부 확인 필요"),
+        "천원의 아침", new PlaceInfo("학생식당 조식","1,000원","2026년 판매 종료","학교 공지 참고"),
+        "정릉시장", new PlaceInfo("점포별 상이","점포별 상이","점포별 상이","정릉시장")
+    );
 
     private final EntityManager db;
     private final Visitor visitor;
@@ -59,7 +70,13 @@ class PlaceController {
         var recent = db.createQuery("from PlaceTip where placeId = :id order by id desc", PlaceTip.class)
                 .setParameter("id",id).setMaxResults(Math.clamp(limit, 1, 200)).getResultList();
         recent.forEach(t -> posts.add(tip(t)));
-        return new Detail(place, favorite != null, posts);
+
+        return new Detail(
+            place,
+            favorite != null,
+            posts,
+            "food".equals(place.category()) ? PLACE_INFO.get(place.name()) : null
+        );
     }
 
     private Tip tip(PlaceTip t) {
@@ -92,6 +109,7 @@ class PlaceController {
         db.persist(t);
         return tip(t);
     }
+
     @PutMapping("/places/{id}/favorite")
     @Transactional
     public Favorite favorite(@PathVariable String id, @RequestBody FavoriteInput input) {
