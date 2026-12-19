@@ -215,7 +215,7 @@ export default function MissionPage() {
           onClick={() =>
             navigate(
               mission
-                ? `/explore?place=${mission.spot}&mission=${mission.id}`
+                ? `/explore?place=${mission.spot}&mission=${mission.id}&x=${mission.x}&z=${mission.z}`
                 : "/explore",
             )
           }

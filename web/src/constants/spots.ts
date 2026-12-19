@@ -22,8 +22,11 @@ const M_LAT = 111320, M_LNG = 111320 * Math.cos((LAT0 * Math.PI) / 180)
 export const toXZ = (lat: number, lng: number) => ({ x: (lng - LNG0) * M_LNG, z: -(lat - LAT0) * M_LAT })
 export const toLatLng = (x: number, z: number) => ({ lat: LAT0 - z / M_LAT, lng: LNG0 + x / M_LNG })
 
-/** 주소 ?place=<id>의 장소. 없거나 모르는 id면 null */
+/** 주소 ?place=<id>의 장소. 모르는 id면 ?x=&z= 좌표 (관리 페이지에서 만든 미션 자리), 둘 다 없으면 null */
 export function spotFromUrl(search = location.search) {
-  const id = new URLSearchParams(search).get('place')
-  return id && SPOTS[id] ? { id, ...SPOTS[id] } : null
+  const q = new URLSearchParams(search)
+  const id = q.get('place')
+  if (id && SPOTS[id]) return { id, ...SPOTS[id] }
+  const x = Number(q.get('x')), z = Number(q.get('z'))
+  return q.has('x') && q.has('z') && Number.isFinite(x) && Number.isFinite(z) ? { id: id ?? 'here', name: '미션 장소', x, z } : null
 }
