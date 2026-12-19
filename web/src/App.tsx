@@ -12,8 +12,11 @@ import type { Building } from './buildings/kit'
 import { Player } from './scene/Player'
 import { FreeCam } from './scene/FreeCam'
 import { BASE, Ground, Labels, Sun, Trees, type Green, type Meta, type PathData } from './scene/World'
-import { ROAD_W, Streets, WALK_W, type Details } from './scene/Streets'
+import { ROAD_W, Streets, WALK_W, sinkUnderStreets, type Details } from './scene/Streets'
 import { FitTerrain, ownedPaths } from './buildings/Buildings'
+
+// 길 아래 땅을 깎을 길들. 부지에 맞춘 뒤(onFit)에도 한 번 더: 부지 둘레 땅이 길 위로 다시 솟지 않게 (부지 면은 그대로)
+const corridors = (paths: PathData[]) => paths.filter((p) => !ownedPaths.has(p.id) && (ROAD_W[p.kind] || WALK_W[p.kind])).map((p) => ({ points: p.points, w: ROAD_W[p.kind] ?? WALK_W[p.kind] }))
 
 type Data = { meta: Meta; buildings: Building[]; paths: PathData[]; greens: Green[]; details: Details }
 
@@ -37,7 +40,7 @@ export default function App() {
       else {
         setTerrain(terrain, PLAZAS.map((p) => p.polygon))
         // 찻길·보행로 아래 땅을 길 높이로 깎거나 메움: 땅이 길 위로 튀어나오거나 길이 옆으로 기울지 않게
-        carveCorridors(fixed.filter((p) => !ownedPaths.has(p.id) && (ROAD_W[p.kind] || WALK_W[p.kind])).map((p) => ({ points: p.points, w: ROAD_W[p.kind] ?? WALK_W[p.kind] })))
+        carveCorridors(corridors(fixed))
         // 운동장·코트: 길을 맞춘 뒤, 둘레 높이로 완전 평지
         for (const p of pitches) flattenToEdge(p)
         sinkTo(SINK) // 모델 부지 위로 솟은 땅을 부지 아래로
@@ -57,7 +60,7 @@ export default function App() {
         <Suspense fallback={null}><Environment files={import.meta.env.BASE_URL + 'hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr'} environmentIntensity={0.6} /></Suspense>
         <Suspense fallback={null}>
           {data && (
-            <FitTerrain buildings={data.buildings}>
+            <FitTerrain buildings={data.buildings} onFit={KMU ? undefined : () => carveCorridors(corridors(data.paths))} onDone={KMU ? undefined : () => sinkUnderStreets(data.paths)}>
               <Physics>
                 <Ground meta={data.meta} />
                 <Buildings buildings={data.buildings} />

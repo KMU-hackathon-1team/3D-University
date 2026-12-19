@@ -8,6 +8,21 @@ export const PLAZAS: { name: string; polygon: XZ[] }[] = [
   { name: '체육관 앞 광장', polygon: [[186, 66], [193, 60], [202, 57], [207, 63], [208, 73], [201, 80], [194, 79], [187, 73]] },
 ]
 
+/**
+ * 모델 안 포장 단(판) 둘레 경사로: 판 윗면(top)에서 drop m 아래 바닥까지 run m 길이로 내려가는 쐐기.
+ * polygon: 판 윗면 외곽선 (GLB 메시 꼭짓점을 읽어 적음), open: 경사로를 깔 변 번호 (i → i+1, 건물에 붙은 변은 뺌). 꺾이는 곳은 삼각형으로 메움.
+ * model/mesh: 그 판의 재질을 빌려 쓸 GLB와 메시 이름.
+ * shortcut: 모델이 바뀌면 다시 재야 함
+ */
+export const LIP_RAMPS: { name: string; model: string; mesh: string; top: number; drop: number; run: number; polygon: XZ[]; open: number[] }[] = [
+  // 본부관 앞(체육관 쪽) 포장 단 0.55m. 0번 변(북동)은 건물에 붙음
+  {
+    name: '본부관 앞 포장 단', model: 'modular-building.glb', mesh: 'site-stone', top: 54.69, drop: 0.56, run: 2,
+    polygon: [[146.21, 7.74], [153.25, 12.68], [148.65, 19.23], [149.63, 19.92], [144.69, 26.96], [135.69, 20.63], [140.63, 13.6], [141.61, 14.28]],
+    open: [1, 2, 3, 4, 5, 6, 7],
+  },
+]
+
 /** OSM 길을 바꿔 그림: id → 대신 쓸 길들 */
 const REPLACE: Record<number, PathData[]> = {
   // 법학관 → 영빈관 한 줄 긴 계단(steps 560449173)을: 법학관에서 체육관 앞 광장까지 짧은 계단 + 광장에서 영빈관 쪽으로 내려가는 계단

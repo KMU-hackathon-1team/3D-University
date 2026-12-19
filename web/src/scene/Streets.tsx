@@ -3,9 +3,10 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { CuboidCollider, CylinderCollider, RigidBody, TrimeshCollider } from '@react-three/rapier'
 import * as THREE from 'three'
-import { PLAZAS } from './manual'
+import { LIP_RAMPS, PLAZAS } from './manual'
+import { useGLTF } from '@react-three/drei'
 import { capGeometry, contains, mergeSimple, plainMaterial, type Building, type XZ } from '../buildings/kit'
-import { densify, drape, heightAt, onModel } from '../terrain'
+import { densify, drape, heightAt, onModel, sinkUnder } from '../terrain'
 import { ownedPaths } from '../buildings/Buildings'
 import type { PathData } from './World'
 
@@ -33,13 +34,23 @@ function strip(lines: { points: XZ[]; w: number }[], y: number, joints = true) {
       const [ax, az] = points[i], [bx, bz] = points[i + 1]
       const l = Math.hypot(bx - ax, bz - az) || 1
       const nx = (-(bz - az) / l) * h, nz = ((bx - ax) / l) * h
-      quad([ax - nx, y, az - nz], [ax + nx, y, az + nz], [bx + nx, y, bz + nz], [bx - nx, y, bz - nz])
+      // 폭도 2m(지형 격자) 이하 조각으로: 가장자리만 땅에 맞추면 가운데서 땅이 길을 뚫고 솟음
+      const n = Math.ceil(w / 2)
+      for (let s = 0; s < n; s++) {
+        const f0 = (2 * s) / n - 1, f1 = (2 * (s + 1)) / n - 1
+        quad([ax + nx * f0, y, az + nz * f0], [ax + nx * f1, y, az + nz * f1], [bx + nx * f1, y, bz + nz * f1], [bx + nx * f0, y, bz + nz * f0])
+      }
     }
-    if (joints) for (const [x, z] of points.slice(1, -1)) {
-      const n = 10
+    if (joints) for (let i = 1; i < points.length - 1; i++) {
+      const [px, pz] = points[i - 1], [x, z] = points[i], [qx, qz] = points[i + 1]
+      const ux = x - px, uz = z - pz, vx = qx - x, vz = qz - z
+      if (Math.abs(ux * vz - uz * vx) < 0.03 * Math.hypot(ux, uz) * Math.hypot(vx, vz) && ux * vx + uz * vz > 0) continue // 곧게 이어지는 곳은 띠끼리 딱 맞음
+      const n = 10, m = Math.ceil(h / 2) // 원도 2m 고리로 나눠 땅에 맞춤
+      const at = (a: number, r: number) => [x + Math.cos(a) * r, y, z + Math.sin(a) * r]
       for (let k = 0; k < n; k++) {
         const a0 = (k / n) * Math.PI * 2, a1 = ((k + 1) / n) * Math.PI * 2
-        pos.push(x, y, z, x + Math.cos(a1) * h, y, z + Math.sin(a1) * h, x + Math.cos(a0) * h, y, z + Math.sin(a0) * h)
+        pos.push(x, y, z, ...at(a1, h / m), ...at(a0, h / m))
+        for (let r = 1; r < m; r++) quad(at(a0, (h * r) / m), at(a1, (h * r) / m), at(a1, (h * (r + 1)) / m), at(a0, (h * (r + 1)) / m))
       }
     }
   }
@@ -108,20 +119,33 @@ console.assert(clipLine([[0, 0], [1, 0], [2, 0], [3, 0], [4, 0]], (x) => x !== 2
 
 // ---------- 길 ----------
 
-export function Streets({ paths, details, buildings }: { paths: PathData[]; details: Details; buildings: Building[] }) {
-  // 3m 간격으로 점을 촘촘히 해서 지형을 따라 휘게
+/** 그릴 찻길·보행로 (부지에 맞춘 뒤에만 부를 것: onModel을 씀) */
+function streetLines(paths: PathData[]) {
+  // 2m(지형 격자) 간격으로 점을 촘촘히 해서 지형을 따라 휘게
   // GLB 부지(마당·모델 도로) 위와 모델 건물 안은 모델이 길을 갖고 있으니 우리 길은 안 그림 (묻히거나 겹치지 않게)
-  const dense = useMemo(() => paths.filter((p) => !ownedPaths.has(p.id)).flatMap((p) => {
+  const dense = paths.filter((p) => !ownedPaths.has(p.id)).flatMap((p) => {
     const half = ((ROAD_W[p.kind] ?? WALK_W[p.kind] ?? 0) / 2) * 0.7 // 가운데선 말고 길 폭 안쪽까지 봐서 나란히 놓인 모델 도로와도 안 겹치게
-    return clipLine(densify(p.points, 3), (x, z, nx, nz) => !onModel(x, z) && !onModel(x + nx * half, z + nz * half) && !onModel(x - nx * half, z - nz * half)).map((points) => ({ ...p, points }))
-  }), [paths])
-  const roads = useMemo(() => dense.filter((p) => ROAD_W[p.kind]), [dense])
-  const walks = useMemo(() => dense.filter((p) => WALK_W[p.kind]), [dense])
+    return clipLine(densify(p.points, 2), (x, z, nx, nz) => !onModel(x, z) && !onModel(x + nx * half, z + nz * half) && !onModel(x - nx * half, z - nz * half)).map((points) => ({ ...p, points }))
+  })
+  return { roads: dense.filter((p) => ROAD_W[p.kind]), walks: dense.filter((p) => WALK_W[p.kind]) }
+}
+const ROAD_Y = 0.04, WALK_Y = 0.06
+const roadStrip = (roads: PathData[]) => strip(roads.map((r) => ({ points: r.points, w: ROAD_W[r.kind] })), ROAD_Y)
+const walkStrip = (walks: PathData[]) => strip(walks.map((r) => ({ points: r.points, w: WALK_W[r.kind] })), WALK_Y)
+/** 길 띠 아래로 땅을 내림 (땅이 길을 뚫고 솟지 않게). 지형을 다 맞춘 뒤, 땅 메시를 만들기 전에 */
+export function sinkUnderStreets(paths: PathData[]) {
+  const { roads, walks } = streetLines(paths)
+  sinkUnder(roadStrip(roads).getAttribute('position').array)
+  sinkUnder(walkStrip(walks).getAttribute('position').array)
+}
+
+export function Streets({ paths, details, buildings }: { paths: PathData[]; details: Details; buildings: Building[] }) {
+  const { roads, walks } = useMemo(() => streetLines(paths), [paths])
   const steps = useMemo(() => paths.filter((p) => p.kind === 'steps' && !ownedPaths.has(p.id) && p.points.every(([x, z]) => !onModel(x, z))), [paths])
 
   const geo = useMemo(() => {
-    const asphalt = strip(roads.map((r) => ({ points: r.points, w: ROAD_W[r.kind] })), 0.04)
-    const paving = strip(walks.map((r) => ({ points: r.points, w: WALK_W[r.kind] })), 0.06)
+    const asphalt = roadStrip(roads)
+    const paving = walkStrip(walks)
     // 중앙선: 2차로 이상 찻길에 3m 칠하고 3m 띄움
     const center: number[] = []
     for (const r of roads.filter((r) => ROAD_W[r.kind] >= 8)) {
@@ -158,7 +182,72 @@ export function Streets({ paths, details, buildings }: { paths: PathData[]; deta
       <mesh geometry={geo.plazas} material={plainMaterial('#cbc4b4', { side })} receiveShadow />
       <mesh geometry={geo.zebra} material={plainMaterial('#f2f2ee', { side })} />
       <StreetFurniture roads={roads} walks={walks} details={details} buildings={buildings} />
+      {LIP_RAMPS.map((r) => <LipRamp key={r.name} ramp={r} />)}
     </>
+  )
+}
+
+// ---------- 포장 단 경사로 ----------
+
+/** 쐐기 삼각형들 (9개 값씩): open 변마다 판 가장자리에서 바깥으로 run m, drop m 아래로. 이어지는 두 변 사이 꺾인 곳은 삼각형 */
+export function lipRampTriangles({ top, drop, run, polygon, open }: { top: number; drop: number; run: number; polygon: XZ[]; open: number[] }) {
+  const out: number[] = [], n = polygon.length, y1 = top - drop
+  let area = 0
+  for (let k = 0; k < n; k++) { const [ax, az] = polygon[k], [bx, bz] = polygon[(k + 1) % n]; area += ax * bz - bx * az }
+  const outer = new Map<number, [XZ, XZ]>()
+  for (const k of open) {
+    const [ax, az] = polygon[k], [bx, bz] = polygon[(k + 1) % n], l = Math.hypot(bx - ax, bz - az) || 1
+    const s = area > 0 ? 1 : -1 // 감기 방향에 따라 바깥쪽
+    const nx = (s * (bz - az)) / l, nz = (-s * (bx - ax)) / l
+    const A2: XZ = [ax + nx * run, az + nz * run], B2: XZ = [bx + nx * run, bz + nz * run]
+    outer.set(k, [A2, B2])
+    out.push(ax, top, az, A2[0], y1, A2[1], bx, top, bz, bx, top, bz, A2[0], y1, A2[1], B2[0], y1, B2[1])
+  }
+  for (const k of open) {
+    const next = outer.get((k + 1) % n)
+    if (!next) continue
+    const [px, pz] = polygon[(k + 1) % n], a = outer.get(k)![1], b = next[0]
+    out.push(px, top, pz, a[0], y1, a[1], b[0], y1, b[1])
+  }
+  // 모든 면이 위를 보게 감기 방향 맞춤 (재질이 앞면만 그려도 보이게)
+  for (let k = 0; k < out.length; k += 9) {
+    const ux = out[k + 3] - out[k], uz = out[k + 5] - out[k + 2], vx = out[k + 6] - out[k], vz = out[k + 8] - out[k + 2]
+    if (uz * vx - ux * vz < 0) for (let c = 0; c < 3; c++) [out[k + 3 + c], out[k + 6 + c]] = [out[k + 6 + c], out[k + 3 + c]]
+  }
+  return out
+}
+{ // 사각형 두 변: 쐐기 2개(삼각형 4) + 꺾인 곳 1, 바깥쪽으로 내려감
+  const t = lipRampTriangles({ top: 1, drop: 0.5, run: 2, polygon: [[0, 0], [10, 0], [10, 10], [0, 10]], open: [0, 1] })
+  console.assert(t.length === 9 * 5 && t.every((v, i) => i % 3 !== 1 || v === 1 || v === 0.5) && Math.min(...t.filter((_, i) => i % 3 === 2)) === -2, 'lipRampTriangles')
+}
+
+function LipRamp({ ramp }: { ramp: (typeof LIP_RAMPS)[number] }) {
+  const gltf = useGLTF(import.meta.env.BASE_URL + 'models/' + ramp.model)
+  const { geo, v, idx, mat } = useMemo(() => {
+    const v = new Float32Array(lipRampTriangles(ramp))
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(v, 3))
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(v.length / 3 * 2).map((_, i) => v[Math.floor(i / 2) * 3 + (i % 2 ? 2 : 0)] / 1.2), 2)) // 위에서 내려다본 좌표로 무늬
+    g.computeVertexNormals()
+    let mat: THREE.Material = plainMaterial('#b9b7b1', { side: THREE.DoubleSide })
+    gltf.scene.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (!m.isMesh || o.name !== ramp.mesh) return
+      // 판 재질은 정점 색을 곱해 씀: 정점 색 평균을 재질 색으로
+      const src = m.material as THREE.MeshStandardMaterial, col = m.geometry.getAttribute('color'), c = new THREE.Color(0, 0, 0)
+      if (col) { for (let i = 0; i < col.count; i++) { c.r += col.getX(i); c.g += col.getY(i); c.b += col.getZ(i) } c.multiplyScalar(1 / col.count) } else c.set(1, 1, 1)
+      const next = src.clone()
+      next.vertexColors = false
+      next.color.multiply(c)
+      mat = next
+    })
+    return { geo: g, v, idx: new Uint32Array(v.length / 3).map((_, i) => i), mat }
+  }, [gltf, ramp])
+  return (
+    <RigidBody type="fixed" colliders={false}>
+      <TrimeshCollider args={[v, idx]} />
+      <mesh geometry={geo} material={mat} receiveShadow />
+    </RigidBody>
   )
 }
 
