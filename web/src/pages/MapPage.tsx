@@ -141,9 +141,9 @@ export default function MapPage({ places }: { places: Place[] }) {
             <button
               type="button"
               onClick={() => navigate(`/explore?place=${selected.id}`)}
-              className="flex h-12 cursor-pointer touch-manipulation items-center justify-center gap-1.5 rounded-full bg-[#39D65A] text-sm font-bold text-white focus-visible:outline-2"
+              className="flex h-12 cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-full bg-[#91F4A6] font-jua text-base text-[#245D31] transition duration-150 hover:bg-[#79EE94] motion-safe:active:scale-[0.98] focus-visible:outline-2"
             >
-              <Gamepad2 size={18} aria-hidden="true" />
+              <Gamepad2 size={20} strokeWidth={1.8} aria-hidden="true" />
               3D로 들어가기
             </button>
           </div>
