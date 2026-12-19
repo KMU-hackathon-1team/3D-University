@@ -7,6 +7,7 @@ import OnboardingPage from "../pages/OnboardingPage";
 import BoardPage from "../pages/BoardPage";
 import MissionPage from "../pages/MissionPage";
 import AdminMissionPage from "../pages/AdminMissionPage";
+import AdminPostPage from "../pages/AdminPostPage";
 import MapPage from "../pages/MapPage";
 import PlaceReportPage from "../pages/PlaceReportPage";
 import type { OnboardingProfile } from "../types/user";
@@ -71,6 +72,7 @@ export default function AppRouter() {
       />
 
       <Route path="/admin/missions" element={<AdminMissionPage />} />
+      <Route path="/admin/posts" element={<AdminPostPage />} />
       <Route path="/explore" element={null} />
       <Route path="/places/:id" element={<PlaceDetailPage />} />
 

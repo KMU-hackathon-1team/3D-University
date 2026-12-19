@@ -2,6 +2,7 @@
 // 실제 서버를 쓰려면 VITE_USE_API=1 로 빌드·실행 (src/api.ts).
 import { SPOTS } from "../constants/spots";
 import { places } from "./places";
+import type { Place } from "../types/place";
 import { missions } from "./missions";
 import { addPin, addPost, pins, topPosts } from "./posts";
 import { completeMission, doneMissions } from "../utils/missionProgress";
@@ -18,8 +19,10 @@ const write = (key: string, value: unknown) => localStorage.setItem(key, JSON.st
 const json = (options?: RequestInit) => JSON.parse(String(options?.body ?? "{}"));
 const fail = (message: string) => { throw new Error(message); };
 
-const allPlaces = () =>
-  places.map((p) => ({ ...p, x: SPOTS[p.id]?.x ?? null, z: SPOTS[p.id]?.z ?? null }));
+const allPlaces = () => [
+  ...places.map((p) => ({ ...p, x: SPOTS[p.id]?.x ?? null, z: SPOTS[p.id]?.z ?? null })),
+  ...read<Place[]>("customPlaces", []), // /admin/posts 에서 추가한 장소
+];
 
 // /admin/missions 에서 추가한 미션 (이 기기에만)
 type Added = { id: string; spot: string; name: string; emoji: string; title: string; description: string; x: number; z: number; action: string };
@@ -82,6 +85,15 @@ export async function mockApi(path: string, options?: RequestInit): Promise<unkn
     return { reportId: Date.now(), status: "PENDING", createdAt: new Date().toISOString() };
   }
   if (route === "places") {
+    if (!id && method === "POST") {
+      const { name, category, description, x, z } = json(options);
+      if (!name?.trim() || !category) fail("장소 이름과 카테고리를 골라 주세요.");
+      if (!Number.isFinite(x) || !Number.isFinite(z)) fail("위치를 알 수 없어요.");
+      const place = { id: "report-" + Date.now(), name: name.trim(), category, description: description?.trim() ?? "",
+        recommendationCount: 0, seniorRecommendationCount: 0, updatedLabel: "방금 등록", x, z };
+      write("customPlaces", [...read<unknown[]>("customPlaces", []), place]);
+      return place;
+    }
     if (!id) return allPlaces();
     const place = allPlaces().find((p) => p.id === id) ?? fail("없는 장소예요.");
     const liked = read<string[]>("favorites", []);

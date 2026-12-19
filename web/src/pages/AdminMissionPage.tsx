@@ -1,23 +1,29 @@
 // 데모 데이터 넣기용 내부 페이지 (/admin/missions). 메뉴에는 안 보임
 import { useEffect, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { api, type Mission, type Today } from "../api";
 import { SPOTS } from "../constants/spots";
+import MapPick from "../components/admin/MapPick";
 
-const empty = { spot: "", name: "", emoji: "📍", title: "", description: "", x: "", z: "", action: "VISIT" };
+const empty = { spot: "", name: "", emoji: "📍", title: "", description: "", action: "VISIT" };
+const START = { x: 70, z: 60 };
 const input = "w-full rounded-lg border px-3 py-2";
 
 export default function AdminMissionPage() {
   const [form, setForm] = useState(empty);
   const [list, setList] = useState<Mission[]>([]);
   const [saving, setSaving] = useState(false);
+  const [focus, setFocus] = useState(START);
+  const [at, setAt] = useState(START);
   const load = () => api<Today>("missions").then((t) => setList(t.items)).catch(() => toast.error("미션을 불러오지 못했어요."));
   useEffect(() => { load(); }, []);
 
   const set = (k: keyof typeof empty) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
   const pick = (id: string) => {
     const s = SPOTS[id];
-    setForm({ ...form, spot: id, ...(s && { name: s.name, x: String(s.x), z: String(s.z) }) });
+    setForm({ ...form, spot: id, ...(s && { name: s.name }) });
+    if (s) setFocus({ x: s.x, z: s.z });
   };
 
   const submit = async (e: FormEvent) => {
@@ -26,7 +32,7 @@ export default function AdminMissionPage() {
     try {
       await api("missions", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, x: Math.round(Number(form.x)), z: Math.round(Number(form.z)) }),
+        body: JSON.stringify({ ...form, x: Math.round(at.x), z: Math.round(at.z) }),
       });
       toast.success("미션을 추가했어요.");
       setForm(empty);
@@ -41,6 +47,7 @@ export default function AdminMissionPage() {
   return (
     <main className="mx-auto max-w-lg space-y-6 p-6">
       <h1 className="text-2xl font-bold">미션 추가 (데모용)</h1>
+      <Link className="text-sm underline" to="/admin/posts">게시글 쓰기</Link>
       <form onSubmit={submit} className="space-y-3">
         <label className="block">장소
           <select className={input} value={form.spot} onChange={(e) => pick(e.target.value)}>
@@ -49,11 +56,8 @@ export default function AdminMissionPage() {
           </select>
         </label>
         <label className="block">장소 이름<input className={input} required value={form.name} onChange={set("name")} /></label>
-        <div className="flex gap-2">
-          <label className="flex-1">x<input className={input} required type="number" value={form.x} onChange={set("x")} /></label>
-          <label className="flex-1">z<input className={input} required type="number" value={form.z} onChange={set("z")} /></label>
-          <label className="w-20">이모지<input className={input} value={form.emoji} onChange={set("emoji")} /></label>
-        </div>
+        <MapPick focus={focus} onChange={setAt} label={`지도를 움직여 위치를 맞춰 주세요 (${Math.round(at.x)}, ${Math.round(at.z)})`} />
+        <label className="block">이모지<input className={input} value={form.emoji} onChange={set("emoji")} /></label>
         <label className="block">미션 제목<input className={input} required maxLength={100} value={form.title} onChange={set("title")} /></label>
         <label className="block">설명<textarea className={input} maxLength={255} value={form.description} onChange={set("description")} /></label>
         <label className="block">수행 동작
