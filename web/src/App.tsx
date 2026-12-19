@@ -1,6 +1,9 @@
 import { Suspense, useEffect, useState } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
-import { Environment, Sky } from '@react-three/drei'
+import { Environment, Sky, useProgress } from '@react-three/drei'
+import { useNavigate } from 'react-router-dom'
+import { X } from 'lucide-react'
+import { spotFromUrl } from './constants/spots'
 import { Physics } from '@react-three/rapier'
 import { attachInput, mode as inputMode } from './input'
 import { carveCorridors, flattenToEdge, setTerrain, sinkTo } from './terrain'
@@ -29,6 +32,9 @@ function Input({ onMode }: { onMode: (m: 'walk' | 'free') => void }) {
 export default function App() {
   const [data, setData] = useState<Data | null>(null)
   const [mode, setMode] = useState<'walk' | 'free'>(inputMode.current)
+  const navigate = useNavigate()
+  const { active, progress } = useProgress() // GLB·텍스처 로딩
+  const loading = !data || active || progress < 100
   useEffect(() => {
     const get = (f: string) => fetch(BASE + f).then((r) => r.json())
     Promise.all([get('meta.json'), get('buildings.json'), get('paths.json'), get('greens.json'), get('details.json'), // terrain-kmu.json이 있으면 그 지형, 없으면 AWS 지형
@@ -50,7 +56,8 @@ export default function App() {
   }, [])
 
   return (
-    <>
+    // 다른 화면과 같은 모바일 폭 틀 (하단바 없이 전체화면 게임)
+    <div className="relative mx-auto h-dvh w-full max-w-[480px] overflow-hidden bg-[#E7F3F8]">
       <Canvas shadows camera={{ fov: 60, near: 0.3, far: 3000 }}>
         <Input onMode={setMode} />
         <Sky sunPosition={[120, 200, 80]} />
@@ -84,6 +91,30 @@ export default function App() {
         </div>
         <div className="attr">© OpenStreetMap contributors{SCENE_MODE === 'legacy' ? ' · Imagery © Esri' : ''}</div>
       </div>
-    </>
+      <button
+        type="button"
+        aria-label="탐험 나가기"
+        onClick={() => navigate('/')}
+        className="absolute top-4 right-4 z-20 flex h-10 w-10 cursor-pointer touch-manipulation items-center justify-center rounded-full bg-white text-[#453731] shadow-sm focus-visible:outline-2"
+      >
+        <X size={20} aria-hidden="true" />
+      </button>
+      {loading && <Loading progress={data ? progress : 0} />}
+    </div>
+  )
+}
+
+/** G1 입장 화면: 3D 캠퍼스를 다 불러올 때까지 덮어 둠 */
+function Loading({ progress }: { progress: number }) {
+  const where = spotFromUrl()?.name ?? '본부관'
+  return (
+    <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-[#E7F3F8] px-10 font-noto text-[#453731]" role="status" aria-live="polite">
+      <p className="font-jua text-2xl">{where}에서 출발!</p>
+      <div className="mt-2 h-2 w-full max-w-60 overflow-hidden rounded-full bg-white">
+        <div className="h-full rounded-full bg-[#39D65A] transition-[width]" style={{ width: `${progress}%` }} />
+      </div>
+      <p className="text-xs">캠퍼스 불러오는 중 {Math.round(progress)}%</p>
+      <p className="mt-6 text-center text-[11px] text-[#948B84]">Tip. 미션 장소나 게시물이 있는 장소 근처로 가 보세요</p>
+    </div>
   )
 }
