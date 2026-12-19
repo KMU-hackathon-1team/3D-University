@@ -31,7 +31,7 @@ export default function MapPage({ places }: { places: Place[] }) {
   const selected = pinned.find((p) => p.id === selectedId);
 
   return (
-    <section className="relative isolate h-full overflow-hidden font-noto text-[#453731]">
+    <section className="relative isolate h-full overflow-hidden bg-[#E7F3F8] font-noto text-[#453731]">
       <CampusMap focus={focus} className="absolute inset-0">
         {(pos) =>
           pinned.map((p) => (
@@ -119,13 +119,14 @@ export default function MapPage({ places }: { places: Place[] }) {
           >
             <LocateFixed size={20} aria-hidden="true" />
           </button>
-          <Link
-            to="/report"
-            className="absolute right-5 bottom-5 z-10 flex h-11 items-center gap-1.5 rounded-full bg-[#91F4A6] px-5 font-jua text-base text-[#245D31] focus-visible:outline-2"
+          <button
+            type="button"
+            onClick={() => navigate("/places/report")}
+            className="absolute right-5 bottom-5 z-10 flex h-11 cursor-pointer touch-manipulation items-center gap-1.5 rounded-full bg-[#91F4A6] px-5 font-jua text-base text-[#245D31] transition duration-150 hover:bg-[#79EE94] hover:shadow-md motion-safe:hover:-translate-y-0.5 motion-safe:active:translate-y-0 motion-safe:active:scale-95 focus-visible:outline-2"
           >
             <Plus size={20} strokeWidth={2} aria-hidden="true" />
             명소 제보
-          </Link>
+          </button>
         </>
       )}
     </section>
