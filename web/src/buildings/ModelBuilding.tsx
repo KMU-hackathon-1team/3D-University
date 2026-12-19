@@ -49,6 +49,8 @@ function placement(roots: THREE.Object3D[], ground: number, offsetY = 0) {
 
 // 땅 맞춤에서 뺄 부품: 나무·울타리·난간·가로등 (윗면이 땅이 아님)
 const NOT_GROUND = /leaves|wood|hedge|twig|tree|rail|fence|vine|brush|ginkgo|rock|lamp/
+/** 부지 파일 없이 본체 GLB에 같이 든 부지 면: 땅 맞춤·가장자리 경사로에 부지로 넣음 (본부관 앞 단이 법학관·북악관 쪽 땅과 이어지게) */
+const BODY_SITE: Record<string, RegExp> = { 'modular-building.glb': /^(site-stone|ground)$/ }
 /**
  * 건물 모델이 놓일 자리의 부지(마당·도로·계단 GLB) 윗면 삼각형들 (장면 좌표). 건물 본체(첫 파일)·-core·인스턴싱 부품은 뺌 (body면 본체만, all이면 다).
  * 원본 장면은 옮기지 않고 행렬만 읽음
@@ -57,10 +59,11 @@ export function siteTriangles(scenes: THREE.Object3D[], files: string[], ground:
   const out: number[] = [], p = new THREE.Vector3(), im = new THREE.Matrix4(), w = new THREE.Matrix4()
   const off = placement(scenes, ground, offsetY)
   scenes.forEach((s, k) => {
-    const isBody = k === 0 || files[k].includes('-core')
-    if (part !== 'all' && isBody !== (part === 'body')) return // body: 건물 본체만, site: 부지만
+    const isBody = k === 0 || files[k].includes('-core'), inBody = BODY_SITE[files[k]]
+    if (part !== 'all' && isBody !== (part === 'body') && !inBody) return // body: 건물 본체만, site: 부지만
     s.traverse((o) => {
       const m = o as THREE.InstancedMesh
+      if (part !== 'all' && isBody && (part === 'site') !== !!inBody?.test(o.name)) return
       // 인스턴싱 부품(계단 디딤돌 등)은 all일 때만: 부지 맞춤에 넣으면 벤치 같은 작은 부품 위까지 땅이 올라옴
       if (!m.isMesh || (m.isInstancedMesh && part !== 'all') || NOT_GROUND.test(m.name)) return
       const pos = m.geometry.getAttribute('position'), ix = m.geometry.getIndex(), n = ix ? ix.count : pos.count
