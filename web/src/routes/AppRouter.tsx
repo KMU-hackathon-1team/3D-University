@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import App from "../App";
 import MainLayout from "../layouts/MainLayout";
@@ -9,19 +9,46 @@ import ReportPage from "../pages/ReportPage";
 import MapPage from "../pages/MapPage";
 import type { OnboardingProfile } from "../types/user";
 
+import { bootstrap, saveProfile } from "../api";
+import { toast } from "sonner";
+
+type Initial = Awaited<ReturnType<typeof bootstrap>>;
+let initial: Promise<Initial> | undefined;
+
 export default function AppRouter() {
   const navigate = useNavigate();
 
-  const [isOnboarded, setIsOnboarded] = useState(() =>
-    Boolean(localStorage.getItem("onboardingProfile")),
+  const [state, setState] = useState<Initial>();
+  const [failed, setFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    initial ??= bootstrap();
+    initial.then(setState).catch(() => setFailed(true));
+  }, []);
+
+  if (failed) return (
+    <main className="p-8 text-center">
+      <p>캠퍼스 정보를 불러오지 못했어요.</p>
+      <button className="mt-4 rounded-full bg-green-200 px-5 py-2" onClick={() => location.reload()}>다시 시도</button>
+    </main>
   );
+  if (!state) return <p role="status" className="p-8 text-center">캠퍼스를 불러오는 중…</p>;
+  const { places, onboarded: isOnboarded } = state;
 
-  const handleStart = (profile: OnboardingProfile) => {
-    localStorage.setItem("onboardingProfile", JSON.stringify(profile));
-    setIsOnboarded(true);
-    navigate("/", { replace: true });
+  const handleStart = async (profile: OnboardingProfile) => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await saveProfile(profile);
+      setState({ places, onboarded: true });
+      navigate("/", { replace: true });
+    } catch {
+      toast.error("프로필을 저장하지 못했어요. 다시 시도해 주세요.");
+    } finally {
+      setSaving(false);
+    }
   };
-
   return (
     <Routes>
       <Route
@@ -37,8 +64,8 @@ export default function AppRouter() {
           isOnboarded ? <MainLayout /> : <Navigate to="/onboarding" replace />
         }
       >
-        <Route index element={<MapPage />} />
-        <Route path="/board" element={<BoardPage />} />
+        <Route index element={<MapPage places={places} />} />
+        <Route path="/board" element={<BoardPage places={places} />} />
         <Route path="/missions" element={<MissionPage />} />
       </Route>
 
@@ -46,3 +73,4 @@ export default function AppRouter() {
     </Routes>
   );
 }
+

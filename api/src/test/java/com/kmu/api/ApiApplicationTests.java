@@ -17,93 +17,68 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ApiApplicationTests {
     @Autowired ObjectMapper mapper;
     MockMvc mvc;
-    static final String POSTS = "/api/posts";
+    @Autowired jakarta.persistence.EntityManager db;
+
     @BeforeEach
     void setup(@Autowired WebApplicationContext context) {
         mvc = MockMvcBuilders.webAppContextSetup(context).build();
     }
 
-    private org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder form() {
-        var form = multipart(POSTS);
-        form.param("buildingId","way/172246888").param("title","질문").param("content","체육관");
-        return form;
+    @Test
+    void profilesArePrivate() throws Exception {
+        var me = mvc.perform(get("/api/profile")).andReturn().getResponse().getCookie("campus_visitor");
+        assertNotNull(me);
+        assertTrue(me.isHttpOnly());
+        String profile = """
+            {"name":" 캠퍼스 ","role":"freshman","character":"cat"}
+            """;
+        mvc.perform(put("/api/profile").cookie(me).contentType("application/json").content(profile))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("캠퍼스"));
+        mvc.perform(get("/api/profile").cookie(me)).andExpect(jsonPath("$.character").value("cat"));
+        mvc.perform(get("/api/profile")).andExpect(content().string(""));
+        mvc.perform(put("/api/profile").cookie(me).contentType("application/json")
+                .content(profile.replace("freshman","admin"))).andExpect(status().isBadRequest());
+    }
+
+    private org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder report() {
+        var request = multipart("/api/place-reports");
+        request.param("name","학교 앞").param("category","photo").param("x","115").param("z","35");
+        return request;
     }
 
     @Test
-    void boardLifecycle() throws Exception {
-        var response = mvc.perform(form()).andExpect(status().isCreated())
-                .andExpect(jsonPath("$.isMine").value(true)).andExpect(jsonPath("$.owner").doesNotExist())
-                .andReturn().getResponse();
-        Cookie owner = response.getCookie("campus_visitor");
-        assertNotNull(owner);
-        assertTrue(owner.isHttpOnly());
-        long id = mapper.readTree(response.getContentAsByteArray()).get("postId").asLong();
-        String path = POSTS + "/" + id;
-        mvc.perform(delete(path)).andExpect(status().isUnauthorized());
-        var other = mvc.perform(form()).andExpect(status().isCreated()).andReturn().getResponse();
-        var stranger = other.getCookie("campus_visitor");
-        long otherId = mapper.readTree(other.getContentAsByteArray()).get("postId").asLong();
-        mvc.perform(delete(path).cookie(stranger)).andExpect(status().isForbidden());
-        mvc.perform(multipart(org.springframework.http.HttpMethod.PATCH,path).cookie(owner).param("title","edited"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.title").value("edited"))
-                .andExpect(jsonPath("$.content").value("체육관"));
-        mvc.perform(get(POSTS).param("buildingId","way/172246888").param("size","1"))
-                .andExpect(jsonPath("$.hasNext").value(true)).andExpect(jsonPath("$.items[0].postId").value(otherId));
-        mvc.perform(get(POSTS).param("buildingId","way/172246889")).andExpect(jsonPath("$.items").isEmpty());
-        for (int i = 0; i < 2; i++)
-            mvc.perform(put(path + "/like").cookie(owner)).andExpect(status().isOk())
-                    .andExpect(jsonPath("$.likeCount").value(1)).andExpect(jsonPath("$.isLiked").value(true));
-        mvc.perform(get(path)).andExpect(jsonPath("$.isLiked").value(false));
-        mvc.perform(delete(path + "/like").cookie(owner)).andExpect(jsonPath("$.likeCount").value(0));
-        var comment = mvc.perform(post(path + "/comments").cookie(owner).contentType("application/json")
-                .content("{\"content\":\"hello\"}")).andExpect(status().isCreated()).andReturn().getResponse();
-        String url = path + "/comments/" + mapper.readTree(comment.getContentAsByteArray()).get("id").asLong();
-        mvc.perform(get(path + "/comments")).andExpect(jsonPath("$[0].content").value("hello"));
-        mvc.perform(delete(url).cookie(stranger)).andExpect(status().isForbidden());
-        mvc.perform(delete(url).cookie(owner)).andExpect(status().isNoContent());
-        mvc.perform(post(POSTS + "/me/bulk-delete").cookie(owner).contentType("application/json")
-                .content("{\"postIds\":["+id+","+otherId+"]}")).andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("NOT_POST_OWNER"));
-        mvc.perform(get(POSTS + "/me").cookie(owner)).andExpect(jsonPath("$.totalCount").value(1))
-                .andExpect(jsonPath("$.items[0].buildingName").value("체육관"));
-        mvc.perform(post(POSTS + "/me/bulk-delete").cookie(owner).contentType("application/json")
-                .content("{\"postIds\":["+id+"]}")).andExpect(jsonPath("$.deletedCount").value(1));
-        mvc.perform(get(path)).andExpect(status().isNotFound());
-        mvc.perform(delete(POSTS + "/me").cookie(stranger)).andExpect(jsonPath("$.deletedCount").value(1));
-    }
-
-    @Test
-    void imageLifecycle() throws Exception {
+    @org.springframework.transaction.annotation.Transactional
+    void moderatedReport() throws Exception {
         var out = new java.io.ByteArrayOutputStream();
         javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(2,2,1), "png", out);
         byte[] png = out.toByteArray();
-        mvc.perform(form().file("images",new byte[]{1})).andExpect(status().isUnsupportedMediaType());
-        mvc.perform(form().file("images",png).file("images",png).file("images",png).file("images",png))
-                .andExpect(jsonPath("$.code").value("IMAGE_COUNT_EXCEEDED"));
-        var response = mvc.perform(form().file("images",png)).andExpect(status().isCreated()).andReturn().getResponse();
-        var owner = response.getCookie("campus_visitor");
-        var data = mapper.readTree(response.getContentAsByteArray());
-        String path = POSTS + "/" + data.get("postId").asLong();
-        var image = data.get("images").get(0);
-        String url = image.get("url").asString();
-        mvc.perform(get(url)).andExpect(content().bytes(png));
-        mvc.perform(multipart(org.springframework.http.HttpMethod.PATCH,path).cookie(owner)
-                .param("removeImageIds",image.get("imageId").asString())).andExpect(jsonPath("$.images").isEmpty());
-        mvc.perform(get(url)).andExpect(status().isNotFound());
-        mvc.perform(delete(path + "/delete").cookie(owner)).andExpect(status().isNoContent());
+        var result = mvc.perform(report().file("photo",png).param("placeId","1"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("PENDING"))
+                .andReturn().getResponse();
+        long id = mapper.readTree(result.getContentAsByteArray()).get("reportId").asLong();
+        String path = "/api/places/" + id + "/photo";
+        mvc.perform(get("/api/places")).andExpect(jsonPath("$.length()").value(5));
+        mvc.perform(get(path)).andExpect(status().isNotFound());
+        db.createQuery("update PlaceReport set approved=true where id=:id").setParameter("id",id).executeUpdate();
+        db.clear();
+        mvc.perform(get("/api/places")).andExpect(jsonPath("$[5].imageUrl").value(path));
+        mvc.perform(get(path)).andExpect(content().bytes(png));
     }
 
     @Test
-    void validationAndCors() throws Exception {
-        mvc.perform(get(POSTS).param("buildingId","unknown")).andExpect(status().isNotFound());
-        mvc.perform(multipart(POSTS)).andExpect(status().isBadRequest());
-        mvc.perform(options(POSTS).header("Origin","http://localhost:5173")
-                .header("Access-Control-Request-Method","POST"))
+    void inputAndRoutes() throws Exception {
+        mvc.perform(report()).andExpect(status().isCreated());
+        mvc.perform(report().file("photo",new byte[]{1})).andExpect(status().isUnsupportedMediaType());
+        mvc.perform(report().param("placeId","unknown")).andExpect(status().isBadRequest());
+        mvc.perform(report().param("memo","a".repeat(201))).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/posts")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/posts/1/comments")).andExpect(status().isNotFound());
+        mvc.perform(options("/api/profile").header("Origin","http://localhost:5173")
+                .header("Access-Control-Request-Method","PUT"))
                 .andExpect(header().string("Access-Control-Allow-Credentials","true"));
-        mvc.perform(options(POSTS).header("Origin","https://example.org")
-                .header("Access-Control-Request-Method","POST")).andExpect(status().isForbidden());
+        mvc.perform(options("/api/profile").header("Origin","https://example.org")
+                .header("Access-Control-Request-Method","PUT")).andExpect(status().isForbidden());
     }
-
     @Test
     void dailyMissions() throws Exception {
         String base = "/api/missions";
@@ -134,3 +109,4 @@ class ApiApplicationTests {
         mvc.perform(get(base)).andExpect(jsonPath("$.doneCount").value(0));
     }
 }
+

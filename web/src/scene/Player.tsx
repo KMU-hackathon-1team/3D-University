@@ -22,6 +22,9 @@ const FOOT = -0.9 // 캡슐 바닥 (반높이 0.5 + 반지름 0.4)
 
 const fwd = new THREE.Vector3(), right = new THREE.Vector3(), dir = new THREE.Vector3(), target = new THREE.Vector3()
 
+let greetingUntil = 0
+export function greet() { greetingUntil = performance.now() + 1200 }
+
 export function Player() {
   const body = useRef<RapierRigidBody>(null)
   const { world } = useRapier()
@@ -93,6 +96,8 @@ export function Player() {
       g.position.y = FOOT + Math.abs(sn) * 0.08 * a
       g.rotation.z = sn * 0.08 * a
       const { fl, fr, al, ar } = char.parts
+      const wave = Math.max(0, (greetingUntil - performance.now()) / 1200)
+      if (ar) ar.o.rotation.z = Math.sin(wave * Math.PI) * (1.8 + Math.sin(wave * 20) * 0.4)
       if (fl) fl.o.position.set(fl.p.x, fl.p.y + Math.max(0, sn) * 0.15 * a, fl.p.z + sn * 0.25 * a)
       if (fr) fr.o.position.set(fr.p.x, fr.p.y + Math.max(0, -sn) * 0.15 * a, fr.p.z - sn * 0.25 * a)
       if (al) al.o.position.set(al.p.x, al.p.y, al.p.z - sn * 0.15 * a)
@@ -123,3 +128,4 @@ export function Player() {
     </RigidBody>
   )
 }
+

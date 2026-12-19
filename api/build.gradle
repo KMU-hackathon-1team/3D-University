@@ -38,6 +38,8 @@ tasks.named('test') {
 	useJUnitPlatform()
 }
 
-tasks.named('processResources') {
-    from('../web/public/data/buildings.json')
+// Retain the previous board source for reference without shipping its routes or schema.
+sourceSets.main.java {
+    exclude 'com/kmu/api/board/**'
+    exclude 'com/kmu/api/global/controller/HealthController.java'
 }

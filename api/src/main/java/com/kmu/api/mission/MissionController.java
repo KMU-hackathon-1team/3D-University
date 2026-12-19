@@ -1,6 +1,6 @@
 package com.kmu.api.mission;
 
-import com.kmu.api.board.Visitor;
+import com.kmu.api.campus.Visitor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
