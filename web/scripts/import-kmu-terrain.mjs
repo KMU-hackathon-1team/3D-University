@@ -41,12 +41,27 @@ const aws = JSON.parse(await fs.readFile(path.join(DATA, 'terrain.json'), 'utf8'
 // 원본과 같은 2m 격자 (AWS 격자 4m를 반으로)
 const ours = { ...aws, nx: aws.nx * 2, nz: aws.nz * 2, pad: aws.pad * 2, cellX: aws.cellX / 2, cellZ: aws.cellZ / 2 }
 const W = ours.nx + 1 + 2 * ours.pad, H = ours.nz + 1 + 2 * ours.pad
+// 원본 격자는 우리 격자보다 좁음(동서 ±498m 정도): 그 밖은 AWS 높이로, 가장자리 BAND m 안쪽은 둘을 섞어 단차 없이
+const BAND = 60
+const AW = aws.nx + 1 + 2 * aws.pad, AH = aws.nz + 1 + 2 * aws.pad
+const awsAt = (x, z) => {
+  const fi = Math.min(AW - 1.001, Math.max(0, x / aws.cellX + aws.nx / 2 + aws.pad)), fj = Math.min(AH - 1.001, Math.max(0, z / aws.cellZ + aws.nz / 2 + aws.pad))
+  const i = Math.floor(fi), j = Math.floor(fj), u = fi - i, v = fj - j, A = aws.heights
+  return aws.sea + A[j * AW + i] * (1 - u) * (1 - v) + A[j * AW + i + 1] * u * (1 - v) + A[(j + 1) * AW + i] * (1 - u) * v + A[(j + 1) * AW + i + 1] * u * v
+}
+const X1 = G.minX + (G.cols - 1) * G.cellSize, Z1 = G.minZ + (G.rows - 1) * G.cellSize
+const edge = (x, zk) => Math.min(x - G.minX, X1 - x, zk - G.minZ, Z1 - zk) // 원본 격자 가장자리까지 거리 (밖이면 음수)
+// 두 자료의 기준 높이 차: 섞는 띠 안 평균
+let dsum = 0, dn = 0
+for (let z = -470; z <= 470; z += 4) for (let x = -545; x <= 545; x += 4) { const e = edge(x, z * ZK); if (e >= 0 && e < BAND) { dsum += sample(x, z * ZK) - awsAt(x, z); dn++ } }
+const OFF = dsum / dn
 const h = new Float32Array(W * H)
 let min = Infinity, max = -Infinity
 for (let j = 0; j < H; j++)
   for (let i = 0; i < W; i++) {
     const x = (i - ours.pad - ours.nx / 2) * ours.cellX, z = (j - ours.pad - ours.nz / 2) * ours.cellZ
-    const v = (h[j * W + i] = sample(x, z * ZK))
+    const f = Math.min(1, Math.max(0, edge(x, z * ZK) / BAND)), w = f * f * (3 - 2 * f)
+    const v = (h[j * W + i] = awsAt(x, z) + OFF + (w > 0 ? (sample(x, z * ZK) - awsAt(x, z) - OFF) * w : 0))
     if (i >= ours.pad && i <= ours.pad + ours.nx && j >= ours.pad && j <= ours.pad + ours.nz) { min = Math.min(min, v); max = Math.max(max, v) }
   }
 await fs.writeFile(path.join(DATA, 'terrain-kmu.json'), JSON.stringify({
