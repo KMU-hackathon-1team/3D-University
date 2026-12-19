@@ -231,7 +231,7 @@ export default function MissionPage() {
 
         <p className="mt-2.5 text-center text-[11px] text-[#948B84]">
           {mission
-            ? `${SPOTS[mission.spot]?.name} 앞에서 캐릭터가 시작해요`
+            ? `${mission.name ?? SPOTS[mission.spot]?.name ?? "미션 장소"} 앞에서 캐릭터가 시작해요`
             : "본부관 앞에서 캐릭터가 시작해요"}
         </p>
       </div>
