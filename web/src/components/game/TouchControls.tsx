@@ -9,8 +9,27 @@ export default function TouchControls() {
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const [run, setRun] = useState(false);
   useEffect(() => () => { keys.ShiftLeft = false; }, []); // 자유 카메라로 바뀌어 사라질 때 달리기 끄기
+  const held = useRef(false); // 손가락으로 잡고 있는 중
+
+  // 키보드(WASD·방향키)로 움직여도 손잡이가 같이 움직이게
+  useEffect(() => {
+    let raf = 0, last = "";
+    const tick = () => {
+      raf = requestAnimationFrame(tick);
+      if (held.current) return;
+      const x = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+      const y = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
+      if (`${x},${y}` === last) return;
+      last = `${x},${y}`;
+      const d = Math.hypot(x, y) || 1;
+      setKnob({ x: (x / d) * R, y: (y / d) * R });
+    };
+    tick();
+    return () => cancelAnimationFrame(raf);
+  }, []);
 
   const drag = (e: React.PointerEvent) => {
+    held.current = true;
     const r = base.current!.getBoundingClientRect();
     let x = e.clientX - (r.left + r.width / 2);
     let y = e.clientY - (r.top + r.height / 2);
@@ -22,6 +41,7 @@ export default function TouchControls() {
     stick.y = dead ? 0 : -y / R;
   };
   const release = () => {
+    held.current = false;
     setKnob({ x: 0, y: 0 });
     stick.x = stick.y = 0;
   };
