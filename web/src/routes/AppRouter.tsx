@@ -5,6 +5,7 @@ import MainLayout from "../layouts/MainLayout";
 import OnboardingPage from "../pages/OnboardingPage";
 import BoardPage from "../pages/BoardPage";
 import MissionPage from "../pages/MissionPage";
+import ReportPage from "../pages/ReportPage";
 import MapPage from "../pages/MapPage";
 import type { OnboardingProfile } from "../types/user";
 
@@ -29,6 +30,7 @@ export default function AppRouter() {
       />
 
       <Route path="/explore" element={<App />} />
+      <Route path="/report" element={<ReportPage />} />
 
       <Route
         element={
