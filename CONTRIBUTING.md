@@ -12,17 +12,27 @@
 
 남의 폴더를 고쳐야 하면 단톡에 한 줄 남기고 고칩니다. `README.md`, `package.json`, `compose.yaml` 같은 공용 파일은 작게, 자주 머지합니다.
 
-## 작업 흐름
+## 작업 흐름 (이슈 → 브랜치 → PR → 셀프 머지)
+
+기록을 남기려고 **모든 작업은 이슈 하나 + PR 하나**로 남깁니다. 리뷰어는 없습니다. 본인이 만들고 본인이 머지합니다.
 
 ```bash
+# 1. 이슈 만들기 (번호가 나옵니다. 예: #7)
+gh issue create --title "웹: 로그인 화면" --body "할 일 한두 줄" --assignee @me
+
+# 2. 브랜치 만들고 작업
 git switch main && git pull
-git switch -c feat/web-login     # 브랜치 만들기
-# ... 작업 ...
+git switch -c feat/web-login
 git add . && git commit -m "feat(web): 로그인 화면"
 git push -u origin feat/web-login
-gh pr create --fill               # PR 만들기
-gh pr merge --squash --delete-branch   # 바로 머지
+
+# 3. PR 만들고 바로 머지 (본문에 Closes #7 → 머지되면 이슈 자동으로 닫힘)
+gh pr create --fill --body "Closes #7"
+gh pr merge --squash --delete-branch
 ```
+
+웹에서 해도 됩니다: Issues → New issue → "작업" 템플릿, PR 본문에 `Closes #번호`.
+5분 안에 끝나는 아주 작은 수정(오타 등)은 이슈 없이 PR만 올려도 됩니다.
 
 - `main`에 직접 push 하지 않고 PR로 올립니다 (기록 남기기용, 리뷰는 필수 아님).
 - 머지는 **Squash merge** 하나만 켜져 있습니다. 머지하면 브랜치는 자동 삭제됩니다.
