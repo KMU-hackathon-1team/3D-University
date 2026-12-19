@@ -1,6 +1,6 @@
 import type { Place } from "../types/place";
 
-export const places: Place[] = [
+export const places: Omit<Place, "x" | "z">[] = [
   {
     id: "1",
     name: "플레이스엔",

@@ -1,6 +1,13 @@
-import { Suspense, useEffect, useState } from 'react'
+import GameOverlay from './components/game/GameOverlay'
+import type { Place } from './types/place'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
-import { Environment, Sky } from '@react-three/drei'
+import { Environment, Sky, useProgress } from '@react-three/drei'
+import { useNavigate } from 'react-router-dom'
+import { X } from 'lucide-react'
+import { spotFromUrl } from './constants/spots'
+import TouchControls from './components/game/TouchControls'
+import { SHOT, Snapshots } from './scene/Snapshots'
 import { Physics } from '@react-three/rapier'
 import { attachInput, mode as inputMode } from './input'
 import { carveCorridors, flattenToEdge, setTerrain, sinkTo } from './terrain'
@@ -17,6 +24,8 @@ import { FitTerrain, ownedPaths } from './buildings/Buildings'
 
 // 길 아래 땅을 깎을 길들. 부지에 맞춘 뒤(onFit)에도 한 번 더: 부지 둘레 땅이 길 위로 다시 솟지 않게 (부지 면은 그대로)
 const corridors = (paths: PathData[]) => paths.filter((p) => !ownedPaths.has(p.id) && (ROAD_W[p.kind] || WALK_W[p.kind])).map((p) => ({ points: p.points, w: ROAD_W[p.kind] ?? WALK_W[p.kind] }))
+// 외곽선 넓이 (가장 큰 pitch = 대운동장)
+const area = (p: [number, number][]) => Math.abs(p.reduce((s, [x, z], i) => s + x * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * z, 0)) / 2
 
 type Data = { meta: Meta; buildings: Building[]; paths: PathData[]; greens: Green[]; details: Details }
 
@@ -26,9 +35,13 @@ function Input({ onMode }: { onMode: (m: 'walk' | 'free') => void }) {
   return null
 }
 
-export default function App() {
+export default function App({ places }: { places: Place[] }) {
   const [data, setData] = useState<Data | null>(null)
   const [mode, setMode] = useState<'walk' | 'free'>(inputMode.current)
+  const navigate = useNavigate()
+  const capture = useRef<() => string>(() => '')
+  const { active, progress } = useProgress() // GLB·텍스처 로딩
+  const loading = !data || active || progress < 100
   useEffect(() => {
     const get = (f: string) => fetch(BASE + f).then((r) => r.json())
     Promise.all([get('meta.json'), get('buildings.json'), get('paths.json'), get('greens.json'), get('details.json'), // terrain-kmu.json이 있으면 그 지형, 없으면 AWS 지형
@@ -50,8 +63,14 @@ export default function App() {
   }, [])
 
   return (
-    <>
-      <Canvas shadows camera={{ fov: 60, near: 0.3, far: 3000 }}>
+    // 다른 화면과 같은 모바일 폭 틀 (하단바 없이 전체화면 게임)
+    <div className="relative mx-auto h-dvh w-full max-w-[480px] overflow-hidden bg-[#E7F3F8]">
+      <Canvas onCreated={({ gl, scene, camera }) => {
+        capture.current = () => {
+          gl.render(scene, camera)
+          return gl.domElement.toDataURL("image/jpeg", 0.9)
+        }
+      }} shadows camera={{ fov: 60, near: 0.3, far: 3000 }} style={{ touchAction: 'none' }}>
         <Input onMode={setMode} />
         <Sky sunPosition={[120, 200, 80]} />
         <fog attach="fog" args={['#cfe0ee', 350, 1500]} />
@@ -62,7 +81,7 @@ export default function App() {
           {data && (
             <FitTerrain buildings={data.buildings} onFit={KMU ? undefined : () => carveCorridors(corridors(data.paths))} onDone={KMU ? undefined : () => sinkUnderStreets(data.paths)}>
               <Physics>
-                <Ground meta={data.meta} />
+                <Ground meta={data.meta} field={data.greens.filter((g) => g.kind === 'pitch').sort((a, b) => area(b.polygon) - area(a.polygon))[0]?.polygon} />
                 <Buildings buildings={data.buildings} />
                 {!KMU && <Streets paths={data.paths} details={data.details} buildings={data.buildings} />}
                 <Player />
@@ -73,10 +92,11 @@ export default function App() {
           )}
         </Suspense>
         <FreeCam />
+        {SHOT && data && <Snapshots buildings={data.buildings} ready={!loading} />}
       </Canvas>
       <div className="hud">
-        <b>3D 국민대학교</b> · <span className="mode">{mode === 'walk' ? '걷기 모드' : '자유 카메라'}</span> (F로 전환)
-        <div>
+        <b>3D 국민대학교</b> · <span className="mode">{mode === 'walk' ? '걷기 모드' : '자유 카메라'}</span><span className="keys"> (F로 전환)</span>
+        <div className="keys">
           {mode === 'walk'
             ? '화면 클릭 후 마우스로 시점 · WASD 이동 · Shift 달리기 · Space 점프'
             : '화면 클릭 후 마우스로 시점 · WASD 이동 · Space/E 위 · Ctrl/Q 아래 · Shift 빠르게'}
@@ -84,6 +104,32 @@ export default function App() {
         </div>
         <div className="attr">© OpenStreetMap contributors{SCENE_MODE === 'legacy' ? ' · Imagery © Esri' : ''}</div>
       </div>
-    </>
+      <button
+        type="button"
+        aria-label="탐험 나가기"
+        onClick={() => navigate('/')}
+        className="absolute top-4 right-4 z-20 flex h-10 w-10 cursor-pointer touch-manipulation items-center justify-center rounded-full bg-white text-[#453731] shadow-sm focus-visible:outline-2"
+      >
+        <X size={20} aria-hidden="true" />
+      </button>
+      {mode === 'walk' && <TouchControls />}
+      {!SHOT && !loading && mode === 'walk' && <GameOverlay places={places} capture={() => capture.current()} />}
+      {loading && <Loading progress={data ? progress : 0} />}
+    </div>
+  )
+}
+
+/** G1 입장 화면: 3D 캠퍼스를 다 불러올 때까지 덮어 둠 */
+function Loading({ progress }: { progress: number }) {
+  const where = spotFromUrl()?.name ?? '본부관'
+  return (
+    <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-[#E7F3F8] px-10 font-noto text-[#453731]" role="status" aria-live="polite">
+      <p className="font-jua text-2xl">{where}에서 출발!</p>
+      <div className="mt-2 h-2 w-full max-w-60 overflow-hidden rounded-full bg-white">
+        <div className="h-full rounded-full bg-[#39D65A] transition-[width]" style={{ width: `${progress}%` }} />
+      </div>
+      <p className="text-xs">캠퍼스 불러오는 중 {Math.round(progress)}%</p>
+      <p className="mt-6 text-center text-[11px] text-[#948B84]">Tip. 미션 장소나 게시물이 있는 장소 근처로 가 보세요</p>
+    </div>
   )
 }
