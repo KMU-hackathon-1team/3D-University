@@ -8,7 +8,7 @@ import { getOnboardingProfile } from "../utils/onboarding";
 import { SPOTS } from "../constants/spots";
 import { placeCategories } from "../constants/placeCategories";
 import type { Place, PlaceCategory, PlaceFilter } from "../types/place";
-import { api, type Pin } from "../api";
+import { api, type Pin, type Today } from "../api";
 import rabbitFace from "../assets/images/rabbit-face.png";
 import catFace from "../assets/images/cat-face.png";
 import foodPin from "../assets/images/pins/food-pin.png";
@@ -30,12 +30,15 @@ export default function MapPage({ places: initial }: { places: Place[] }) {
   const [places, setPlaces] = useState(initial);
   const [pins, setPins] = useState<Pin[]>([]);
   const [pinId, setPinId] = useState<string | null>(null);
+  const [missions, setMissions] = useState<Today["items"]>([]);
+  const [missionId, setMissionId] = useState<string | null>(null);
   useEffect(() => {
     api<Place[]>("places").then((all) => {
       for (const { id, name, x, z } of all) if (x != null && z != null) SPOTS[id] = { name, x, z };
       setPlaces(all);
     }).catch(() => {});
     api<Pin[]>("pins").then(setPins).catch(() => {});
+    api<Today>("missions").then((t) => setMissions(t.items)).catch(() => {});
   }, []);
 
   const [profile] = useState(getOnboardingProfile);
@@ -55,6 +58,14 @@ export default function MapPage({ places: initial }: { places: Place[] }) {
   // 3D에서 장소 밖에 남긴 핀 글: 카테고리가 있으면 그 필터에서, 없으면 '전체'에서만 보임
   const shownPins = pins.filter((p) => filter === null || (filter !== "senior" && p.category === filter));
   const pin = shownPins.find((p) => p.id === pinId);
+  // 오늘의 미션: 카테고리가 없어 '전체'에서만
+  const shownMissions = filter === null ? missions : [];
+  const mission = shownMissions.find((m) => m.id === missionId);
+  const pick = (kind: "place" | "pin" | "mission", id: string) => {
+    setSelectedId(kind === "place" ? id : null);
+    setPinId(kind === "pin" ? id : null);
+    setMissionId(kind === "mission" ? id : null);
+  };
 
   return (
     <section className="relative isolate h-full overflow-hidden bg-[#E7F3F8] font-noto text-[#453731]">
@@ -70,7 +81,7 @@ export default function MapPage({ places: initial }: { places: Place[] }) {
                 type="button"
                 aria-label={`${p.name} 장소 카드 열기`}
                 onClick={() => {
-                  setSelectedId(p.id);
+                  pick("place", p.id);
                   setFocus({
                     x: SPOTS[p.id].x,
                     z: SPOTS[p.id].z,
@@ -112,11 +123,23 @@ export default function MapPage({ places: initial }: { places: Place[] }) {
               key={p.id}
               type="button"
               aria-label={`핀 글: ${p.text}`}
-              onClick={() => { setPinId(p.id); setSelectedId(null); setFocus({ x: p.x, z: p.z }); }}
+              onClick={() => { pick("pin", p.id); setFocus({ x: p.x, z: p.z }); }}
               className="absolute -translate-x-1/2 -translate-y-full cursor-pointer touch-manipulation text-2xl drop-shadow focus-visible:outline-2"
               style={pos(p.x, p.z)}
             >
               📌
+            </button>
+          ))).concat(shownMissions.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              aria-label={`미션: ${m.title}`}
+              onClick={() => { pick("mission", m.id); setFocus({ x: m.x, z: m.z }); }}
+              className="absolute flex -translate-x-1/2 -translate-y-full cursor-pointer touch-manipulation flex-col items-center focus-visible:outline-2"
+              style={pos(m.x, m.z)}
+            >
+              <span className={`flex h-9 w-9 items-center justify-center rounded-full border-[3px] border-white text-lg shadow-md ${m.done ? "bg-[#C9C4BF]" : "bg-[#FFD84D]"}`}>{m.emoji}</span>
+              <span className="mt-0.5 rounded-full bg-[#2B2522] px-2 py-0.5 text-[10px] font-medium text-white">{m.done ? "완료" : "미션"}</span>
             </button>
           )))
         }
@@ -140,6 +163,23 @@ export default function MapPage({ places: initial }: { places: Place[] }) {
           />
         </div>
       </div>
+
+      {mission && (
+        <div className="absolute inset-x-0 bottom-0 z-20 rounded-t-[28px] bg-white px-5 pt-3 pb-6 shadow-[0_-6px_24px_rgba(0,0,0,0.08)]">
+          <button type="button" aria-label="미션 카드 닫기" onClick={() => setMissionId(null)} className="mx-auto mb-3 block h-1.5 w-12 cursor-pointer rounded-full bg-[#E4E0DC]" />
+          <p className="text-xs font-bold text-green-700">{mission.emoji} 오늘의 미션{mission.done ? " · 완료" : ""}</p>
+          <h2 className="mt-1 font-jua text-xl">{mission.title}</h2>
+          <p className="mt-1 text-sm text-[#675A52]">{mission.description}</p>
+          <button
+            type="button"
+            onClick={() => navigate(`/explore?place=${mission.spot}&mission=${mission.id}&x=${mission.x}&z=${mission.z}`)}
+            className="mt-4 flex h-12 w-full cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-full bg-[#91F4A6] font-jua text-base text-[#245D31] focus-visible:outline-2"
+          >
+            <Gamepad2 size={20} strokeWidth={1.8} aria-hidden="true" />
+            3D로 들어가기
+          </button>
+        </div>
+      )}
 
       {pin && !selected && (
         <div className="absolute inset-x-0 bottom-0 z-20 rounded-t-[28px] bg-white px-5 pt-3 pb-6 shadow-[0_-6px_24px_rgba(0,0,0,0.08)]">
