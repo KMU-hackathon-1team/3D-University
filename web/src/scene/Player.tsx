@@ -1,0 +1,74 @@
+import { useEffect, useRef } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
+import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from '@react-three/rapier'
+import * as THREE from 'three'
+import { keys, look, mode } from '../input'
+
+export const SPAWN = { x: 115, y: 3, z: 35 } // 본부관 앞
+/** 플레이어(걷기 모드) 또는 자유 카메라 위치. 라벨 거리·그림자 중심에 씀 */
+export const focus = new THREE.Vector3(SPAWN.x, 0, SPAWN.z)
+
+const fwd = new THREE.Vector3(), right = new THREE.Vector3(), dir = new THREE.Vector3(), target = new THREE.Vector3()
+
+export function Player() {
+  const body = useRef<RapierRigidBody>(null)
+  const { world } = useRapier()
+  const { camera } = useThree()
+  const vy = useRef(0)
+  const ctrl = useRef<ReturnType<typeof world.createCharacterController> | null>(null)
+  // effect 안에서 생성: StrictMode의 cleanup→재실행에도 해제된 컨트롤러를 쓰지 않게
+  useEffect(() => {
+    const c = world.createCharacterController(0.05)
+    c.enableAutostep(0.5, 0.3, true)
+    c.enableSnapToGround(0.5)
+    c.setMaxSlopeClimbAngle((50 * Math.PI) / 180)
+    ctrl.current = c
+    return () => { ctrl.current = null; world.removeCharacterController(c) }
+  }, [world])
+
+  useFrame((_, dtRaw) => {
+    const rb = body.current, controller = ctrl.current
+    if (!rb || !controller) return
+    const dt = Math.min(dtRaw, 0.05)
+    const walking = mode.current === 'walk'
+    const speed = keys.ShiftLeft || keys.ShiftRight ? 14 : 6
+    const f = walking ? (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) : 0
+    const s = walking ? (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) : 0
+    // 카메라가 보는 방향 기준으로 이동
+    fwd.set(-Math.sin(look.yaw), 0, -Math.cos(look.yaw))
+    right.set(-fwd.z, 0, fwd.x)
+    dir.copy(fwd).multiplyScalar(f).addScaledVector(right, s)
+    if (dir.lengthSq() > 0) dir.normalize().multiplyScalar(speed * dt)
+
+    if (controller.computedGrounded()) vy.current = walking && keys.Space ? 7 : -1
+    else vy.current -= 20 * dt
+    controller.computeColliderMovement(rb.collider(0), { x: dir.x, y: vy.current * dt, z: dir.z })
+    const m = controller.computedMovement()
+    const p = rb.translation()
+    let next = { x: p.x + m.x, y: p.y + m.y, z: p.z + m.z }
+    if (next.y < -30) next = { ...SPAWN } // 떨어지면 리스폰
+    rb.setNextKinematicTranslation(next)
+    if (!walking) return
+
+    focus.set(next.x, next.y, next.z)
+    // 3인칭 카메라
+    const dist = 10
+    target.set(next.x, next.y + 1.5, next.z)
+    camera.position.set(
+      target.x + Math.sin(look.yaw) * Math.cos(look.pitch) * dist,
+      target.y + Math.sin(look.pitch) * dist,
+      target.z + Math.cos(look.yaw) * Math.cos(look.pitch) * dist,
+    )
+    camera.lookAt(target)
+  })
+
+  return (
+    <RigidBody ref={body} type="kinematicPosition" colliders={false} position={[SPAWN.x, SPAWN.y, SPAWN.z]}>
+      <CapsuleCollider args={[0.5, 0.4]} />
+      <mesh castShadow>
+        <capsuleGeometry args={[0.4, 1, 4, 12]} />
+        <meshStandardMaterial color="#1f5fbf" />
+      </mesh>
+    </RigidBody>
+  )
+}
