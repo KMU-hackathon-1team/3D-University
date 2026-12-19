@@ -5,9 +5,13 @@
 import { Component, useMemo, type FC, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { RigidBody, TrimeshCollider } from '@react-three/rapier'
-import { Mass, capGeometry, facadeMaterial, mergeSimple, plainMaterial, wallsGeometry, type Building } from './kit'
+import { Mass, capGeometry, facadeMaterial, mergeSimple, plainMaterial, wallsGeometry, type Building, type XZ } from './kit'
 
-type CustomModule = { default: FC<{ b: Building }>; meta?: { height?: number } }
+type CustomModule = {
+  default: FC<{ b: Building }>
+  // height: 충돌 높이, footprint: OSM 외곽선이 틀렸을 때 대신 쓸 외곽선, extra: OSM에 없는 부속 건물(충돌용)
+  meta?: { height?: number; footprint?: XZ[]; extra?: { footprint: XZ[]; height: number }[] }
+}
 const modules = import.meta.glob<CustomModule>('./custom/*.tsx', { eager: true })
 const custom = new Map<string, CustomModule>()
 for (const [file, mod] of Object.entries(modules)) {
@@ -36,8 +40,9 @@ export function Buildings({ buildings }: { buildings: Building[] }) {
 
   const collider = useMemo(() => {
     const parts = buildings.flatMap((b) => {
-      const h = custom.get(b.id)?.meta?.height ?? b.height
-      return [wallsGeometry(b.footprint, 0, h), capGeometry(b.footprint, h)]
+      const meta = custom.get(b.id)?.meta
+      const solids = [{ footprint: meta?.footprint ?? b.footprint, height: meta?.height ?? b.height }, ...(meta?.extra ?? [])]
+      return solids.flatMap((s) => [wallsGeometry(s.footprint, 0, s.height), capGeometry(s.footprint, s.height)])
     })
     const m = mergeSimple(parts)
     parts.forEach((g) => g.dispose())

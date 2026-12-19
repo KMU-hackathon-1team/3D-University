@@ -17,6 +17,29 @@ const ESTIMATES = {
   '정몽구 백신혁신센터': 21, '글로벌 센터': 21, 영빈관: 7, '로얄하이츠 빌라': 10.5,
 }
 
+// 여러 way로 나뉜 relation 외곽을 끝점끼리 이어서 닫힌 링으로 만듦
+function joinRings(parts) {
+  const same = (a, b) => a.lat === b.lat && a.lon === b.lon
+  const left = parts.map((p) => p.slice())
+  const rings = []
+  while (left.length) {
+    let ring = left.shift()
+    let grown = true
+    while (!same(ring[0], ring.at(-1)) && grown) {
+      grown = false
+      for (let i = 0; i < left.length; i++) {
+        const p = left[i]
+        if (same(ring.at(-1), p[0])) ring = ring.concat(p.slice(1))
+        else if (same(ring.at(-1), p.at(-1))) ring = ring.concat(p.slice(0, -1).reverse())
+        else continue
+        left.splice(i, 1); grown = true; break
+      }
+    }
+    rings.push(ring)
+  }
+  return rings
+}
+
 async function overpass(q) {
   for (let i = 0; i < 4; i++) {
     const r = await fetch(OVERPASS, { method: 'POST', headers: { ...UA, 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q) })
@@ -101,9 +124,9 @@ async function main() {
   for (const e of osm.elements) {
     const t = e.tags || {}
     if (t.building) {
-      // relation: outer 멤버의 가장 긴 링만 사용 (shortcut: 구멍/다중 외곽은 무시)
+      // relation: outer 조각들을 이어 붙인 링 중 가장 큰 것 사용 (shortcut: 안쪽 구멍은 무시)
       let geom = e.geometry
-      if (e.type === 'relation') geom = (e.members || []).filter((m) => m.role === 'outer' && m.geometry).sort((a, b) => b.geometry.length - a.geometry.length)[0]?.geometry
+      if (e.type === 'relation') geom = joinRings((e.members || []).filter((m) => m.role === 'outer' && m.geometry).map((m) => m.geometry)).sort((a, b) => b.length - a.length)[0]
       if (!geom || geom.length < 4) continue
       const [h, heightSource] = heightOf(t)
       buildings.push({ id: `${e.type}/${e.id}`, name: t.name || t['name:ko'] || null, height: +h.toFixed(1), heightSource, footprint: geom.map((p) => toXZ(p.lat, p.lon)) })
