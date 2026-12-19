@@ -10,6 +10,13 @@ const UA = { 'User-Agent': '3D-University-hackathon/0.1' }
 const MARGIN_M = 80
 const FALLBACK = { south: 37.606, west: 126.9895, north: 37.615, east: 127.0015 }
 
+// OSM에 높이가 없는 건물의 추정 높이(m). 층수 × 3.5m 기준 대략값이라 정확하지 않음
+const ESTIMATES = {
+  체육관: 18, 법학관: 28, 성곡도서관: 24, 조형관: 24, 콘서트홀: 18, 과학관: 24, 경영관: 24, 예술관: 21,
+  평생교육실기관: 14, 공학관: 28, 생활관: 28, '생활관 D': 28, 플러스빌: 21, 산학협력관: 21, 정보관: 21,
+  '정몽구 백신혁신센터': 21, '글로벌 센터': 21, 영빈관: 7, '로얄하이츠 빌라': 10.5,
+}
+
 async function overpass(q) {
   for (let i = 0; i < 4; i++) {
     const r = await fetch(OVERPASS, { method: 'POST', headers: { ...UA, 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q) })
@@ -71,7 +78,9 @@ async function mosaic(bbox, z, urlFn, channels) {
 
 async function main() {
   await fs.mkdir(OUT, { recursive: true })
-  const bbox = await getBBox()
+  // 기존 meta.json이 있으면 같은 bbox를 써서 위성사진과 좌표가 어긋나지 않게
+  const prev = await fs.readFile(path.join(OUT, 'meta.json'), 'utf8').then(JSON.parse).catch(() => null)
+  const bbox = prev?.bbox ?? (await getBBox())
   const lat0 = (bbox.south + bbox.north) / 2, lon0 = (bbox.west + bbox.east) / 2
   const mPerLat = 111320, mPerLon = 111320 * Math.cos((lat0 * Math.PI) / 180)
   const toXZ = (lat, lon) => [+((lon - lon0) * mPerLon).toFixed(2), +(-(lat - lat0) * mPerLat).toFixed(2)]
@@ -80,13 +89,15 @@ async function main() {
 
   // 건물 + 길
   const bb = `${bbox.south},${bbox.west},${bbox.north},${bbox.east}`
-  const osm = await overpass(`[out:json][timeout:120];(way["building"](${bb});relation["building"](${bb});way["highway"](${bb}););out geom;`)
-  const buildings = [], paths = []
+  const osm = await overpass(`[out:json][timeout:120];(way["building"](${bb});relation["building"](${bb});way["highway"](${bb});way["natural"~"wood|scrub"](${bb});relation["natural"="wood"](${bb});way["landuse"~"forest|grass"](${bb});relation["landuse"="forest"](${bb});way["leisure"~"park|pitch|garden"](${bb}););out geom;`)
+  const buildings = [], paths = [], greens = []
   const heightOf = (t) => {
-    const h = parseFloat(t.height); if (h > 0) return h
-    const l = parseFloat(t['building:levels']); if (l > 0) return l * 3.5
-    return 10
+    const h = parseFloat(t.height); if (h > 0) return [h, 'osm']
+    const l = parseFloat(t['building:levels']); if (l > 0) return [l * 3.5, 'osm-levels']
+    if (ESTIMATES[t.name]) return [ESTIMATES[t.name], 'estimate']
+    return [10, 'default']
   }
+  const outerRings = (e) => (e.type === 'relation' ? (e.members || []).filter((m) => m.role === 'outer' && m.geometry).map((m) => m.geometry) : [e.geometry])
   for (const e of osm.elements) {
     const t = e.tags || {}
     if (t.building) {
@@ -94,22 +105,30 @@ async function main() {
       let geom = e.geometry
       if (e.type === 'relation') geom = (e.members || []).filter((m) => m.role === 'outer' && m.geometry).sort((a, b) => b.geometry.length - a.geometry.length)[0]?.geometry
       if (!geom || geom.length < 4) continue
-      buildings.push({ id: `${e.type}/${e.id}`, name: t.name || t['name:ko'] || null, height: +heightOf(t).toFixed(1), footprint: geom.map((p) => toXZ(p.lat, p.lon)) })
+      const [h, heightSource] = heightOf(t)
+      buildings.push({ id: `${e.type}/${e.id}`, name: t.name || t['name:ko'] || null, height: +h.toFixed(1), heightSource, footprint: geom.map((p) => toXZ(p.lat, p.lon)) })
+    } else if (t.natural || t.landuse || t.leisure) {
+      const kind = t.leisure || t.natural || t.landuse
+      // shortcut: 여러 way로 나뉜 relation 외곽은 조각별로 그대로 둠 (닫힌 링만 사용)
+      for (const g of outerRings(e)) if (g && g.length >= 4 && g[0].lat === g.at(-1).lat && g[0].lon === g.at(-1).lon) greens.push({ id: `${e.type}/${e.id}`, kind, polygon: g.map((p) => toXZ(p.lat, p.lon)) })
     } else if (t.highway && e.geometry) {
       paths.push({ id: e.id, kind: t.highway, name: t.name || null, points: e.geometry.map((p) => toXZ(p.lat, p.lon)) })
     }
   }
   await fs.writeFile(path.join(OUT, 'buildings.json'), JSON.stringify(buildings))
   await fs.writeFile(path.join(OUT, 'paths.json'), JSON.stringify(paths))
-  console.log('buildings', buildings.length, 'named', buildings.filter((b) => b.name).length, 'paths', paths.length)
+  await fs.writeFile(path.join(OUT, 'greens.json'), JSON.stringify(greens))
+  console.log('buildings', buildings.length, 'named', buildings.filter((b) => b.name).length, 'paths', paths.length, 'greens', greens.length)
 
-  // 위성사진 (z18)
+  await fs.writeFile(path.join(OUT, 'meta.json'), JSON.stringify({ bbox, origin: { lat: lat0, lon: lon0 }, sizeX, sizeZ, fetchedAt: new Date().toISOString() }, null, 2))
+
+  // 위성사진 (z18). 이미 있으면 건너뜀 (다시 받으려면 satellite.jpg 삭제)
+  if (await fs.stat(path.join(OUT, 'satellite.jpg')).catch(() => null)) return console.log('satellite.jpg 있음, 건너뜀')
   let sat = await mosaic(bbox, 18, (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`, 3)
   const satMeta = await sharp(await sat.png().toBuffer()).metadata()
   if (Math.max(satMeta.width, satMeta.height) > 4096) sat = sharp(await sat.png().toBuffer()).resize(4096, 4096, { fit: 'inside' })
   await sat.jpeg({ quality: 82 }).toFile(path.join(OUT, 'satellite.jpg'))
 
-  await fs.writeFile(path.join(OUT, 'meta.json'), JSON.stringify({ bbox, origin: { lat: lat0, lon: lon0 }, sizeX, sizeZ, fetchedAt: new Date().toISOString() }, null, 2))
   console.log('done →', OUT)
 }
 
