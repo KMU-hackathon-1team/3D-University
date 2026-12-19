@@ -60,7 +60,8 @@ export async function api<T>(path: string, options?: RequestInit): Promise<T> {
   if (!response.ok) {
     let message = "서버에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.";
     try {
-      message = JSON.parse(body).message || message;
+      const e = JSON.parse(body);
+      message = e.message || e.detail || message;
     } catch {
       /* proxy error */
     }

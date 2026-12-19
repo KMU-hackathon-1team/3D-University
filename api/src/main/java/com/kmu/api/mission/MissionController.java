@@ -16,20 +16,9 @@ class MissionController {
     enum Action { PHOTO, VISIT, GREET }
     record Mission(String id, String spot, String name, String emoji, String title, String description,
                    int x, int z, Action action) {}
-    // Keep identifiers and coordinates aligned with web/src/constants/spots.ts.
-    static final List<Mission> MISSIONS = List.of(
-        new Mission("m1","mirae","미래관","🏛️","미래관 앞에서 미션 수행하기",
-                "미래관 입구 표지판을 찾아 캐릭터와 사진을 찍어요",95,214,Action.PHOTO),
-        new Mission("m2","bugak","북악관","🌿","북악관 옥상정원에서 사진 남기기",
-                "북악관 옥상정원에서 캐릭터와 사진을 찍어요",74,-33,Action.PHOTO),
-        new Mission("m3","library","성곡도서관","📚","성곡도서관 열람실 찾아가기",
-                "성곡도서관 열람실을 찾아가요",-166,-98,Action.VISIT),
-        new Mission("m4","gate","정문","🦁","정문 앞 학교 상징물과 인사하기",
-                "정문 앞 학교 상징물에 인사해요",95,214,Action.GREET),
-        new Mission("m5","gonghak","공학관","🐱","공학관 뒤 고양이 구역 방문하기",
-                "공학관 뒤 고양이 구역을 찾아가요",-150,-70,Action.VISIT)
-    );
 
+    record NewMission(String spot, String name, String emoji, String title, String description,
+                      Integer x, Integer z, Action action) {}
     record Position(Double x, Double z, Action action) {}
     record Item(String id, String spot, String name, String emoji, String title, String description,
                 int x, int z, Action action, Double distanceMeters, boolean nearby,
@@ -41,10 +30,40 @@ class MissionController {
 
     private final MissionRepository repo;
     private final Visitor visitor;
+    private final MissionEntryRepository entries;
+    private final com.kmu.api.global.config.AdminToken admin;
 
-    MissionController(MissionRepository repo, Visitor visitor) {
+    MissionController(MissionRepository repo, Visitor visitor, MissionEntryRepository entries,
+                      com.kmu.api.global.config.AdminToken admin) {
         this.repo = repo;
         this.visitor = visitor;
+        this.entries = entries;
+        this.admin = admin;
+    }
+
+    private List<Mission> all() {
+        return entries.findAll().stream().map(MissionEntry::toMission).toList();
+    }
+
+    private static boolean blank(String s) { return s == null || s.isBlank() || s.length() > 100; }
+
+    // 데모 데이터 입력용 (/admin/missions, 관리자 토큰)
+    @PostMapping
+    @ResponseStatus(org.springframework.http.HttpStatus.CREATED)
+    public Mission add(@RequestHeader(value="X-Admin-Token", required=false) String token, @RequestBody NewMission n) {
+        admin.check(token);
+        if (blank(n.title()) || blank(n.name()))
+            throw new Failure(400,"INVALID_INPUT","장소 이름과 미션 제목을 써 주세요.","title");
+        if (n.x() == null || n.z() == null || Math.abs(n.x()) > 10000 || Math.abs(n.z()) > 10000)
+            throw new Failure(400,"INVALID_INPUT","캠퍼스 좌표 x와 z를 함께 보내 주세요.","position");
+        if (n.description() != null && n.description().length() > 255)
+            throw new Failure(400,"INVALID_INPUT","설명은 255자까지 쓸 수 있어요.","description");
+        if (n.action() == null)
+            throw new Failure(400,"INVALID_INPUT","수행 동작을 골라 주세요.","action");
+        var clean = new NewMission(blank(n.spot()) ? "custom" : n.spot().trim(), n.name().trim(),
+                blank(n.emoji()) ? "📍" : n.emoji().trim(), n.title().trim(),
+                n.description() == null ? "" : n.description().trim(), n.x(), n.z(), n.action());
+        return entries.save(new MissionEntry(clean)).toMission();
     }
 
     static class Failure extends RuntimeException {
@@ -63,7 +82,7 @@ class MissionController {
     }
 
     private Mission mission(String id) {
-        return MISSIONS.stream().filter(m -> m.id.equals(id)).findFirst()
+        return all().stream().filter(m -> m.id.equals(id)).findFirst()
                 .orElseThrow(() -> new Failure(404,"MISSION_NOT_FOUND","존재하지 않는 미션입니다.","id"));
     }
 
@@ -95,7 +114,7 @@ class MissionController {
         Map<String,MissionProgress> progress = new HashMap<>();
         repo.findByVisitorIdAndDay(visitor.id(), day).forEach(p -> progress.put(p.missionId, p));
         Position pos = x == null && z == null ? null : new Position(x,z,null);
-        var all = MISSIONS.stream().map(m -> item(m,pos,progress.get(m.id))).toList();
+        var all = all().stream().map(m -> item(m,pos,progress.get(m.id))).toList();
         String next = all.stream().filter(i -> !i.done)
                 .min(Comparator.comparingDouble(i -> i.distanceMeters == null ? 0 : i.distanceMeters))
                 .map(Item::id).orElse(null);

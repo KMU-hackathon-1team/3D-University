@@ -76,7 +76,7 @@ export default function PlaceDetailPage() {
     }
   }
 
-  const isTteokbokki = place.id === "3";
+  const isTteokbokki = place.name === "꿀사발 떡볶이";
 
   const placeInfo = info
     ? [

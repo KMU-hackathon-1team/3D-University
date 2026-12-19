@@ -1,11 +1,13 @@
 import PlaceDetailPage from "../pages/PlaceDetailPage";
 import { useEffect, useState } from "react";
-import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import App from "../App";
 import MainLayout from "../layouts/MainLayout";
 import OnboardingPage from "../pages/OnboardingPage";
 import BoardPage from "../pages/BoardPage";
 import MissionPage from "../pages/MissionPage";
+import AdminMissionPage from "../pages/AdminMissionPage";
+import AdminPostPage from "../pages/AdminPostPage";
 import MapPage from "../pages/MapPage";
 import PlaceReportPage from "../pages/PlaceReportPage";
 import type { OnboardingProfile } from "../types/user";
@@ -16,8 +18,17 @@ import { toast } from "sonner";
 type Initial = Awaited<ReturnType<typeof bootstrap>>;
 let initial: Promise<Initial> | undefined;
 
+const KEEP_3D_MS = 3 * 60 * 1000; // 로비로 나가도 3D를 이만큼 메모리에 두고, 지나면 정리
+
 export default function AppRouter() {
   const navigate = useNavigate();
+  const onExplore = useLocation().pathname === "/explore";
+  const [keep3d, setKeep3d] = useState(onExplore);
+  useEffect(() => {
+    if (onExplore) return setKeep3d(true);
+    const t = setTimeout(() => setKeep3d(false), KEEP_3D_MS);
+    return () => clearTimeout(t);
+  }, [onExplore]);
 
   const [state, setState] = useState<Initial>();
   const [failed, setFailed] = useState(false);
@@ -51,13 +62,18 @@ export default function AppRouter() {
     }
   };
   return (
+    <>
+    {/* 3D는 라우트 밖에 두어 나갔다 와도 다시 불러오지 않음 */}
+    {keep3d && <App places={places} visible={onExplore} />}
     <Routes>
       <Route
         path="/onboarding"
         element={<OnboardingPage onStart={handleStart} />}
       />
 
-      <Route path="/explore" element={<App places={places} />} />
+      <Route path="/admin/missions" element={<AdminMissionPage />} />
+      <Route path="/admin/posts" element={<AdminPostPage />} />
+      <Route path="/explore" element={null} />
       <Route path="/places/:id" element={<PlaceDetailPage />} />
 
       <Route
@@ -83,5 +99,6 @@ export default function AppRouter() {
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </>
   );
 }

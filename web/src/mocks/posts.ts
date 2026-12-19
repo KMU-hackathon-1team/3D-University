@@ -9,15 +9,7 @@ export type Post = {
   senior?: boolean;
 };
 
-export const posts: Post[] = [
-  { id: "p1", placeId: "3", emoji: "🔥", text: "어묵튀김 꼭 추가하세요", likes: 32, author: "국문 23", senior: true },
-  { id: "p2", placeId: "3", emoji: "📷", text: "가게 앞 치즈냥이 오늘도 있음", likes: 19, author: "시디 24" },
-  { id: "p3", placeId: "3", emoji: "❓", text: "혼밥 괜찮아요? 자리 넉넉해요", likes: 7, author: "경영 25" },
-  { id: "p4", placeId: "4", emoji: "🍚", text: "8시 반 전에 가야 안 끊겨요", likes: 21, author: "컴공 22", senior: true },
-  { id: "p5", placeId: "4", emoji: "💡", text: "학생증 꼭 챙기세요", likes: 9, author: "기계 24" },
-  { id: "p6", placeId: "1", emoji: "🌿", text: "본부관 앞 잔디 공강 명당", likes: 14, author: "법학 23", senior: true },
-  { id: "p7", placeId: "2", emoji: "🍲", text: "부대찌개 2인분부터인데 양 많아요", likes: 11, author: "건축 24" },
-];
+export const posts: Post[] = []; // 실제 글은 /admin/posts 에서 넣는다
 
 // 목업 모드에서 내가 쓴 글은 이 기기(localStorage)에만
 const MINE = "myPosts";

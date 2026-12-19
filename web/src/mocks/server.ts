@@ -2,6 +2,7 @@
 // 실제 서버를 쓰려면 VITE_USE_API=1 로 빌드·실행 (src/api.ts).
 import { SPOTS } from "../constants/spots";
 import { places } from "./places";
+import type { Place } from "../types/place";
 import { missions } from "./missions";
 import { addPin, addPost, pins, topPosts } from "./posts";
 import { completeMission, doneMissions } from "../utils/missionProgress";
@@ -22,22 +23,42 @@ const fail = (message: string) => {
   throw new Error(message);
 };
 
-const allPlaces = () =>
-  places.map((p) => ({
+const allPlaces = () => [
+  ...places.map((p) => ({
     ...p,
     x: SPOTS[p.id]?.x ?? null,
     z: SPOTS[p.id]?.z ?? null,
-  }));
+  })),
+  ...read<Place[]>("customPlaces", []), // /admin/posts 에서 추가한 장소
+];
 
-function today() {
-  const done = doneMissions();
-  const items = missions.map((m) => ({
+// /admin/missions 에서 추가한 미션 (이 기기에만)
+type Added = {
+  id: string;
+  spot: string;
+  name: string;
+  emoji: string;
+  title: string;
+  description: string;
+  x: number;
+  z: number;
+  action: string;
+};
+
+const added = () => read<Added[]>("customMissions", []);
+const allMissions = () => [
+  ...missions.map((m) => ({
     ...m,
     name: SPOTS[m.spot]?.name ?? m.spot,
     x: SPOTS[m.spot]?.x ?? 0,
     z: SPOTS[m.spot]?.z ?? 0,
-    done: done.includes(m.id),
-  }));
+  })),
+  ...added(),
+];
+
+function today() {
+  const done = doneMissions();
+  const items = allMissions().map((m) => ({ ...m, done: done.includes(m.id) }));
   return {
     date: new Date().toLocaleDateString("sv"),
     items,
@@ -67,8 +88,29 @@ export async function mockApi(
     return read("onboardingProfile", null);
   }
   if (route === "missions") {
+    if (method === "POST") {
+      const { spot, name, emoji, title, description, x, z, action } =
+        json(options);
+      if (!name?.trim() || !title?.trim())
+        fail("장소 이름과 미션 제목을 써 주세요.");
+      if (!Number.isFinite(x) || !Number.isFinite(z))
+        fail("캠퍼스 좌표 x와 z를 함께 보내 주세요.");
+      const m = {
+        id: "c" + Date.now(),
+        spot: spot || "custom",
+        name: name.trim(),
+        emoji: emoji?.trim() || "📍",
+        title: title.trim(),
+        description: description?.trim() ?? "",
+        x,
+        z,
+        action,
+      };
+      write("customMissions", [...added(), m]);
+      return m;
+    }
     if (method === "PUT" && sub === "complete") {
-      if (!missions.some((m) => m.id === id)) fail("없는 미션이에요.");
+      if (!allMissions().some((m) => m.id === id)) fail("없는 미션이에요.");
       const wasDone = doneMissions().includes(id);
       completeMission(id);
       return {
@@ -104,6 +146,26 @@ export async function mockApi(
     };
   }
   if (route === "places") {
+    if (!id && method === "POST") {
+      const { name, category, description, x, z } = json(options);
+      if (!name?.trim() || !category)
+        fail("장소 이름과 카테고리를 골라 주세요.");
+      if (!Number.isFinite(x) || !Number.isFinite(z))
+        fail("위치를 알 수 없어요.");
+      const place = {
+        id: "report-" + Date.now(),
+        name: name.trim(),
+        category,
+        description: description?.trim() ?? "",
+        recommendationCount: 0,
+        seniorRecommendationCount: 0,
+        updatedLabel: "방금 등록",
+        x,
+        z,
+      };
+      write("customPlaces", [...read<unknown[]>("customPlaces", []), place]);
+      return place;
+    }
     if (!id) return allPlaces();
     const place =
       allPlaces().find((p) => p.id === id) ?? fail("없는 장소예요.");
