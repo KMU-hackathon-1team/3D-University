@@ -60,6 +60,14 @@ export function flattenToEdge(poly: [number, number][]) {
   const pts = densify([...poly, poly[0]], 2)
   flatten(poly, pts.reduce((s, [x, z]) => s + heightAt(x, z), 0) / pts.length)
 }
+/** 격자점 (x, z)의 땅을 y 이하로 (모델 부지 면 아래로 넣기) */
+export function sinkTo(points: [number, number, number][]) {
+  const t = T!
+  for (const [x, z, y] of points) {
+    const k = Math.round(z / t.cellZ + t.nz / 2 + t.pad) * W + Math.round(x / t.cellX + t.nx / 2 + t.pad)
+    if (t.heights[k] !== undefined) t.heights[k] = Math.min(t.heights[k], y)
+  }
+}
 export const terrain = () => T!
 
 /** 격자 (i, j)는 bbox 왼쪽 위 모서리에서 pad칸 바깥이 0 */
