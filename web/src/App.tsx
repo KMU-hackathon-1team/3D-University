@@ -7,9 +7,10 @@ import { Buildings } from './buildings/Buildings'
 import type { Building } from './buildings/kit'
 import { Player } from './scene/Player'
 import { FreeCam } from './scene/FreeCam'
-import { BASE, Ground, Labels, Paths, Sun, Trees, type Green, type Meta, type PathData } from './scene/World'
+import { BASE, Ground, Labels, Sun, Trees, type Green, type Meta, type PathData } from './scene/World'
+import { Streets, type Details } from './scene/Streets'
 
-type Data = { meta: Meta; buildings: Building[]; paths: PathData[]; greens: Green[] }
+type Data = { meta: Meta; buildings: Building[]; paths: PathData[]; greens: Green[]; details: Details }
 
 function Input({ onMode }: { onMode: (m: 'walk' | 'free') => void }) {
   const { gl } = useThree()
@@ -22,8 +23,8 @@ export default function App() {
   const [mode, setMode] = useState<'walk' | 'free'>('walk')
   useEffect(() => {
     const get = (f: string) => fetch(BASE + f).then((r) => r.json())
-    Promise.all([get('meta.json'), get('buildings.json'), get('paths.json'), get('greens.json')]).then(([meta, buildings, paths, greens]) =>
-      setData({ meta, buildings, paths, greens }),
+    Promise.all([get('meta.json'), get('buildings.json'), get('paths.json'), get('greens.json'), get('details.json')]).then(([meta, buildings, paths, greens, details]) =>
+      setData({ meta, buildings, paths, greens, details }),
     )
   }, [])
 
@@ -40,9 +41,9 @@ export default function App() {
               <Physics>
                 <Ground meta={data.meta} />
                 <Buildings buildings={data.buildings} />
+                <Streets paths={data.paths} details={data.details} buildings={data.buildings} />
                 <Player />
               </Physics>
-              <Paths paths={data.paths} />
               <Trees greens={data.greens} buildings={data.buildings} paths={data.paths} meta={data.meta} />
               <Labels buildings={data.buildings} />
             </>
