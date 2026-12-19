@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useState } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
-import { Sky } from '@react-three/drei'
+import { Environment, Sky } from '@react-three/drei'
 import { Physics } from '@react-three/rapier'
 import { attachInput, mode as inputMode } from './input'
 import { setTerrain } from './terrain'
@@ -25,7 +25,8 @@ export default function App() {
   const [mode, setMode] = useState<'walk' | 'free'>(inputMode.current)
   useEffect(() => {
     const get = (f: string) => fetch(BASE + f).then((r) => r.json())
-    Promise.all([get('meta.json'), get('buildings.json'), get('paths.json'), get('greens.json'), get('details.json'), get('terrain.json')]).then(([meta, buildings, paths, greens, details, terrain]) => {
+    Promise.all([get('meta.json'), get('buildings.json'), get('paths.json'), get('greens.json'), get('details.json'), // 이 PC에 terrain-kmu.json(저장소엔 없음)이 있으면 그 지형, 없으면 AWS 지형
+      fetch(BASE + 'terrain-kmu.json').then((r) => r.json()).catch(() => get('terrain.json'))]).then(([meta, buildings, paths, greens, details, terrain]) => {
       // 다른 요소들이 heightAt을 쓰기 전에. 운동장·코트는 평평하게
       const pitches = details.lines.filter((l: { kind: string }) => l.kind.startsWith('pitch')).map((l: { points: [number, number][] }) => l.points)
       setTerrain(terrain, [...pitches, ...PLAZAS.map((p) => p.polygon)])
@@ -40,6 +41,8 @@ export default function App() {
         <Sky sunPosition={[120, 200, 80]} />
         <fog attach="fog" args={['#cfe0ee', 350, 1500]} />
         <Sun />
+        {/* 환경광: Poly Haven CC0 HDRI (모델 재질이 어둡지 않게) */}
+        <Suspense fallback={null}><Environment files={import.meta.env.BASE_URL + 'hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr'} environmentIntensity={0.6} /></Suspense>
         <Suspense fallback={null}>
           {data && (
             <>
@@ -64,7 +67,7 @@ export default function App() {
             : '화면 클릭 후 마우스로 시점 · WASD 이동 · Space/E 위 · Ctrl/Q 아래 · Shift 빠르게'}
           {' · Esc 마우스 해제'}
         </div>
-        <div className="attr">© OpenStreetMap contributors · Imagery © Esri · Terrain: AWS Terrain Tiles</div>
+        <div className="attr">© OpenStreetMap contributors · Imagery © Esri</div>
       </div>
     </>
   )

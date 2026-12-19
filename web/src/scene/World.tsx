@@ -18,6 +18,11 @@ export function Ground({ meta }: { meta: Meta }) {
   const tex = useLoader(THREE.TextureLoader, BASE + 'satellite.jpg')
   tex.colorSpace = THREE.SRGBColorSpace
   tex.anisotropy = 8
+  // 바깥 땅: 잔디 텍스처 (Poly Haven CC0), 6m마다 반복
+  const grass = useLoader(THREE.TextureLoader, import.meta.env.BASE_URL + 'textures/leafy_grass_diff_1k.jpg')
+  grass.colorSpace = THREE.SRGBColorSpace
+  grass.wrapS = grass.wrapT = THREE.RepeatWrapping
+  grass.repeat.set(meta.sizeX / 6, meta.sizeZ / 6)
   const { geo, v, idx } = useMemo(() => {
     const t = terrain()
     const W = t.nx + 1 + 2 * t.pad, H = t.nz + 1 + 2 * t.pad
@@ -49,7 +54,7 @@ export function Ground({ meta }: { meta: Meta }) {
       <TrimeshCollider args={[v, idx]} />
       <mesh geometry={geo} receiveShadow>
         <meshStandardMaterial attach="material-0" map={tex} roughness={1} />
-        <meshStandardMaterial attach="material-1" color="#6b8f5a" roughness={1} />
+        <meshStandardMaterial attach="material-1" map={grass} roughness={1} />
       </mesh>
     </RigidBody>
   )
