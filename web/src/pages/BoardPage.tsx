@@ -4,6 +4,7 @@ import BoardTabs from "../components/board/BoardTabs";
 import type { BoardTab } from "../components/board/BoardTabs";
 import PlaceFilterBar from "../components/common/PlaceFilterBar";
 import PlaceRankCard from "../components/board/PlaceRankCard";
+import QuestionBoard from "../components/board/QuestionBoard";
 import type { Place } from "../types/place";
 import type { PlaceFilter } from "../types/place";
 
@@ -34,32 +35,31 @@ export default function BoardPage({ places }: { places: Place[] }) {
   };
 
   const handleTabChange = (nextTab: BoardTab) => {
+    if (tab === nextTab) return;
+
     setTab(nextTab);
     closeSearch();
   };
 
   return (
-    <section className="px-5 pt-6 pb-5 font-noto text-[#453731]">
-      <header className="mb-4 flex h-10 items-center justify-between">
+    <section className="flex min-h-full flex-col px-5 pt-6 pb-5 font-noto text-[#453731]">
+      <header className="mb-4 flex h-10 shrink-0 items-center justify-between">
         <h1 className="font-jua text-xl">게시판</h1>
 
-        {tab === "ranking" && (
-          <button
-            type="button"
-            aria-label={isSearchOpen ? "검색 닫기" : "장소 검색"}
-            aria-expanded={isSearchOpen}
-            onClick={() =>
-              isSearchOpen ? closeSearch() : setIsSearchOpen(true)
-            }
-            className="flex h-10 w-10 cursor-pointer touch-manipulation items-center justify-center rounded-full bg-white transition-transform active:scale-95 motion-reduce:transform-none focus-visible:outline-2"
-          >
-            {isSearchOpen ? <X size={19} /> : <Search size={19} />}
-          </button>
-        )}
+        <button
+          type="button"
+          aria-label={isSearchOpen ? "검색 닫기" : "장소 검색"}
+          aria-expanded={tab === "ranking" ? isSearchOpen : undefined}
+          disabled={tab !== "ranking"}
+          onClick={() => (isSearchOpen ? closeSearch() : setIsSearchOpen(true))}
+          className="flex h-10 w-10 cursor-pointer touch-manipulation items-center justify-center rounded-full bg-white transition duration-150 enabled:hover:bg-[#E8E8E8] motion-safe:enabled:active:scale-95 disabled:cursor-default focus-visible:outline-2"
+        >
+          {isSearchOpen ? <X size={19} /> : <Search size={19} />}
+        </button>
       </header>
 
       {tab === "ranking" && isSearchOpen && (
-        <div className="mb-4 flex h-11 items-center gap-2 rounded-full bg-white px-4 focus-within:ring-1 focus-within:ring-[#568849]">
+        <div className="mb-4 flex h-11 shrink-0 items-center gap-2 rounded-full bg-white px-4 focus-within:ring-1 focus-within:ring-[#568849]">
           <Search
             size={18}
             className="shrink-0 text-[#948B84]"
@@ -87,7 +87,9 @@ export default function BoardPage({ places }: { places: Place[] }) {
             <div className="mt-4">
               <PlaceFilterBar
                 selected={filter}
-                onChange={(next) => setFilter(filter === next ? null : next)}
+                onChange={(next) =>
+                  setFilter((current) => (current === next ? null : next))
+                }
               />
             </div>
           )}
@@ -127,9 +129,7 @@ export default function BoardPage({ places }: { places: Place[] }) {
           </div>
         </>
       ) : (
-        <p className="py-16 text-center text-sm text-[#948B84]">
-          질문 · 꿀팁 게시판은 준비 중이에요.
-        </p>
+        <QuestionBoard />
       )}
     </section>
   );
