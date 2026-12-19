@@ -15,17 +15,29 @@ class PlaceController {
                  int recommendationCount, int seniorRecommendationCount, String updatedLabel,
                  String badge, String imageUrl, Double x, Double z, String shotId) {}
     record Tip(String id, String placeId, String emoji, String text, int likes, String author, boolean senior) {}
-    record Detail(Place place, boolean liked, List<Tip> posts) {}
+    record PlaceInfo(String representativeMenu, String priceRange,
+                     String businessHours, String hoursNote) {}
+    record Detail(Place place, boolean liked, List<Tip> posts, PlaceInfo info) {}
     record Favorite(boolean liked) {}
     record Receipt(long reportId, String status, Instant createdAt) {}
+
     private static final Set<String> CATEGORIES = Set.of("food","date","cat","freeTime","solo","photo");
     private static final Set<String> LANDMARKS = Set.of("gate","mirae","bugak","library","gonghak");
+
     private static final List<Place> INITIAL = List.of(
         new Place("1","플레이스엔","food","만원대 맛집 · 교내 명당",32,24,"오늘 확인","senior",null,115d,35d,"1"),
         new Place("2","지하세계","food","제육 · 부대찌개 · 정문 앞",27,19,"어제 확인","senior",null,80d,208d,"2"),
         new Place("3","꿀사발 떡볶이","food","국물떡볶이 · 정문 건너편",19,12,"2일 전 확인","hot",null,45d,262d,"3"),
         new Place("4","천원의 아침","food","학식 아침 · 1,000원",15,9,"3일 전 확인",null,null,-18d,152d,"4"),
         new Place("5","정릉시장","food","시장 간식 · 수업 후",6,4,"등록 5일째",null,null,null,null,null)
+    );
+
+    private static final Map<String, PlaceInfo> PLACE_INFO = Map.of(
+        "1", new PlaceInfo("연유바게트","3,300원 (대표 메뉴)","확인 필요","학기·방학별 운영시간 상이"),
+        "2", new PlaceInfo("점포별 상이","점포별 상이","점포별 상이","배밭골 식당가"),
+        "3", new PlaceInfo("국물떡볶이","7,500~16,000원","10:00~21:00","일요일 영업 여부 확인 필요"),
+        "4", new PlaceInfo("학생식당 조식","1,000원","2026년 판매 종료","학교 공지 참고"),
+        "5", new PlaceInfo("점포별 상이","점포별 상이","점포별 상이","정릉시장")
     );
 
     private static final List<Tip> TIPS = List.of(
@@ -76,7 +88,12 @@ class PlaceController {
                 .setParameter("id",id).setMaxResults(5).getResultList();
         recent.forEach(t -> posts.add(tip(t)));
         // Preserve a slot for the latest local contribution alongside the popular tips.
-        return new Detail(place, favorite != null, posts.stream().limit(5).toList());
+        return new Detail(
+            place,
+            favorite != null,
+            posts.stream().limit(5).toList(),
+            PLACE_INFO.get(id)
+        );
     }
 
     private Tip tip(PlaceTip t) {
@@ -109,6 +126,7 @@ class PlaceController {
         db.persist(t);
         return tip(t);
     }
+
     @PutMapping("/places/{id}/favorite")
     @Transactional
     public Favorite favorite(@PathVariable String id, @RequestBody FavoriteInput input) {
