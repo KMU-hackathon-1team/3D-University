@@ -4,10 +4,10 @@ import BoardTabs from "../components/board/BoardTabs";
 import type { BoardTab } from "../components/board/BoardTabs";
 import PlaceFilterBar from "../components/common/PlaceFilterBar";
 import PlaceRankCard from "../components/board/PlaceRankCard";
-import { places } from "../mocks/places";
+import type { Place } from "../types/place";
 import type { PlaceFilter } from "../types/place";
 
-export default function BoardPage() {
+export default function BoardPage({ places }: { places: Place[] }) {
   const [tab, setTab] = useState<BoardTab>("ranking");
   const [filter, setFilter] = useState<PlaceFilter | null>(null);
   const [isSearchOpen, setIsSearchOpen] = useState(false);

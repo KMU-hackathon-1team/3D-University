@@ -15,9 +15,10 @@ body,
   font-family: system-ui, sans-serif;
 }
 .hud {
-  position: fixed;
+  position: absolute;
+  right: 64px;
   left: 12px;
-  top: 12px;
+  top: 124px; /* 미니맵 아래 */
   padding: 8px 12px;
   background: rgba(0, 0, 0, 0.55);
   color: #fff;
@@ -38,6 +39,12 @@ body,
   font-size: 13px;
   white-space: nowrap;
   pointer-events: none;
+}
+/* 터치 화면에선 키보드 안내 숨김 (조이스틱·점프·화면 끌기로 조작) */
+@media (pointer: coarse) {
+  .hud .keys {
+    display: none;
+  }
 }
 .hud .mode {
   color: #ffd65c;

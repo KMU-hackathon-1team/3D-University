@@ -1,12 +1,11 @@
-import { Bell, Star, UserRound } from "lucide-react";
+import { Bell, UserRound } from "lucide-react";
 
 type Props = {
   nickname: string;
   avatarSrc?: string;
-  points: number;
 };
 
-export default function MapHeader({ nickname, avatarSrc, points }: Props) {
+export default function MapHeader({ nickname, avatarSrc }: Props) {
   return (
     <header className="flex items-center justify-between gap-2">
       <div className="flex h-9 min-w-0 items-center gap-1.5 rounded-full bg-white py-1 pr-4 pl-1.5">
@@ -24,16 +23,6 @@ export default function MapHeader({ nickname, avatarSrc, points }: Props) {
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
-        <div className="flex h-9 items-center gap-1.5 rounded-full bg-white px-3">
-          <div className="flex h-5 w-5 items-center justify-center rounded-full bg-[#E9FFF2] text-[#568849]">
-            <Star size={13} strokeWidth={2} aria-hidden="true" />
-          </div>
-
-          <span className="text-sm font-bold tabular-nums">
-            {points.toLocaleString("ko-KR")}
-          </span>
-        </div>
-
         <button
           type="button"
           aria-label="알림"

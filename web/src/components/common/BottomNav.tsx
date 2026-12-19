@@ -1,10 +1,10 @@
 import { NavLink } from "react-router-dom";
-import { Map, MessageSquare, UserRound } from "lucide-react";
+import { Map, MessageSquare, Target } from "lucide-react";
 
 const menus = [
   { path: "/", label: "지도", Icon: Map },
   { path: "/board", label: "게시판", Icon: MessageSquare },
-  { path: "/mypage", label: "내 정보", Icon: UserRound },
+  { path: "/missions", label: "미션", Icon: Target },
 ];
 
 export default function BottomNav() {
