@@ -253,9 +253,9 @@ export function fitToSurfaces(tris: ArrayLike<number>, bodyTris: ArrayLike<numbe
   // 덮인 점은 높이차(d), 바깥은 고리 단위로 이웃 평균을 퍼뜨림
   const d = new Float32Array(N), ring = new Int8Array(N).fill(-1)
   let front: number[] = []
-  // 벽 옆인데 둘레에 같은 높이 면이 적은 점(옹벽 갓돌처럼 좁은 윗면)은 내리기만
+  // 둘레에 같은 높이 면이 적은 점(옹벽 갓돌·화단 턱·기둥 윗면처럼 좁은 윗면)은 내리기만: 땅이 뾰족하게 솟지 않게
   const broad = (c: number) => { let n = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const q = c + dj * W + di; if (q >= 0 && q < N && Math.abs(top[q] - top[c]) < 0.3) n++ } return n >= 6 }
-  for (let c = 0; c < N; c++) if (top[c] < Infinity) { d[c] = top[c] - FIT_SINK - h[c]; if (walls[c] && !broad(c)) d[c] = Math.min(0, d[c]); ring[c] = 0; front.push(c) }
+  for (let c = 0; c < N; c++) if (top[c] < Infinity) { d[c] = top[c] - FIT_SINK - h[c]; if (!broad(c)) d[c] = Math.min(0, d[c]); ring[c] = 0; front.push(c) }
   for (let r = 1; r <= FIT_RINGS + 1 && front.length; r++) {
     const next: number[] = []
     for (const c of front) for (const n of [c - 1, c + 1, c - W, c + W]) {
@@ -321,16 +321,18 @@ function segDist(x: number, z: number, ax: number, az: number, bx: number, bz: n
 /** fitToSurfaces(와 그 뒤 길 깎기) 다음에. before: fitToSurfaces 직후 높이 */
 export function rampSiteEdges(models: ArrayLike<number>, before: Float32Array | number[]) {
   const t = T!, H = t.nz + 1 + 2 * t.pad
-  const h = t.heights, cap = lowestFlat(models, true)
-  const wall = walls!
+  const h = t.heights, cap = lowestFlat(models) // 모델에 따라 감기 방향이 뒤집혀 있어서 위·아래 보는 면 다
+  const wall = walls!, inBody = body!
   const low = new Float32Array(h.length).fill(-Infinity), high = new Float32Array(h.length).fill(Infinity)
-  for (let c = 0; c < h.length; c++) if (site![c] && !wall[c]) { const top = h[c] + FIT_SINK - 0.04; low[c] = top + t.cellX * RAMP; high[c] = top - t.cellX * RISE } // 부지 면 4cm 아래 기준
+  // 넓은 부지 면에서만 시작: 담·기둥 윗면처럼 홀로 높은 점에서 퍼지면 둘레에 둔덕이 생김
+  const broad = (c: number) => { let n = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const q = c + dj * W + di; if (site![q] && Math.abs(h[q] - h[c]) < 0.3) n++ } return n >= 6 }
+  for (let c = 0; c < h.length; c++) if (site![c] && !wall[c] && broad(c)) { const top = h[c] + FIT_SINK - 0.04; low[c] = top + t.cellX * RAMP; high[c] = top - t.cellX * RISE } // 부지 면 4cm 아래 기준
   const nb: [number, number, number][] = [[-1, 0, t.cellX], [0, -1, t.cellZ], [-1, -1, Math.hypot(t.cellX, t.cellZ)], [1, -1, Math.hypot(t.cellX, t.cellZ)]]
   for (const dir of [1, -1])
     for (let jj = 0; jj < H; jj++)
       for (let ii = 0; ii < W; ii++) {
         const i = dir > 0 ? ii : W - 1 - ii, j = dir > 0 ? jj : H - 1 - jj, c = j * W + i
-        if (wall[c]) continue // 벽 너머로는 안 퍼짐
+        if (wall[c] || inBody[c]) continue // 벽·건물 너머로는 안 퍼짐
         for (const [di, dj, d] of nb) {
           const ni = i + di * dir, nj = j + dj * dir
           if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue
@@ -340,8 +342,11 @@ export function rampSiteEdges(models: ArrayLike<number>, before: Float32Array | 
       }
   for (let c = 0; c < h.length; c++) {
     if (site![c] || wall[c]) continue
+    if (inBody[c]) { h[c] = Math.min(h[c], cap[c] - FIT_SINK); continue }
     const lo = low[c], hi = high[c], v = lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, h[c]))
     // 부지 맞춤 직후(before)보다 올라간 곳(둔덕·길 깎기)은 그 자리 모델(건물 본체의 계단 포함) 가장 낮은 윗면 아래까지만: 땅이 계단을 묻지 않게
     h[c] = v > before[c] ? Math.max(before[c], Math.min(v, cap[c] - FIT_SINK)) : v
+    // 모델 바닥(길·마당·계단) 밑에 있어야 할 땅이 그 위로 솟으면 내림 (모델 길을 뚫고 나온 둔덕)
+    h[c] = Math.min(h[c], cap[c] - FIT_SINK)
   }
 }
