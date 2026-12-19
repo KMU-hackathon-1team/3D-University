@@ -1,102 +1,115 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Gamepad2, LocateFixed, Plus } from "lucide-react";
 import MapHeader from "../components/map/MapHeader";
 import CampusMap from "../components/map/CampusMap";
 import PlaceFilterBar from "../components/common/PlaceFilterBar";
 import { getOnboardingProfile } from "../utils/onboarding";
-import type { Place } from "../types/place";
-import { api, type Pin } from "../api";
 import { SPOTS } from "../constants/spots";
 import { placeCategories } from "../constants/placeCategories";
-import type { PlaceFilter } from "../types/place";
+import type { Place, PlaceCategory, PlaceFilter } from "../types/place";
 import rabbitFace from "../assets/images/rabbit-face.png";
 import catFace from "../assets/images/cat-face.png";
+import foodPin from "../assets/images/pins/food-pin.png";
+import catPin from "../assets/images/pins/cat-pin.png";
+import datePin from "../assets/images/pins/date-pin.png";
 
-const HOME = { x: 70, z: 60 }; // 처음 보이는 곳: 본부관~미래관 사이
+const HOME = { x: 70, z: 60 };
+
+const placePins: Partial<Record<PlaceCategory, string>> = {
+  food: foodPin,
+  date: datePin,
+  cat: catPin,
+  solo: foodPin,
+};
 
 export default function MapPage({ places }: { places: Place[] }) {
   const navigate = useNavigate();
+
   const [profile] = useState(getOnboardingProfile);
   const [filter, setFilter] = useState<PlaceFilter | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [focus, setFocus] = useState(HOME);
-  const [pins, setPins] = useState<Pin[]>([]);
-  const [openPin, setOpenPin] = useState<string | null>(null);
-  useEffect(() => {
-    api<Pin[]>("pins").then(setPins).catch(() => {});
-  }, []);
 
   const avatarSrc = profile?.character === "cat" ? catFace : rabbitFace;
-  // 지도에 찍을 장소 = 3D 위치(spots)가 있는 게시판 장소
+
   const pinned = places.filter(
     (p) =>
       SPOTS[p.id] &&
       (filter === null || filter === "senior" || p.category === filter),
   );
+
   const selected = pinned.find((p) => p.id === selectedId);
 
   return (
     <section className="relative isolate h-full overflow-hidden bg-[#E7F3F8] font-noto text-[#453731]">
       <CampusMap focus={focus} className="absolute inset-0">
-        {(pos) => [
-          // 3D에서 장소 밖에 남긴 글 (그 자리 핀)
-          ...pins.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              aria-label={`남긴 글: ${p.text}`}
-              aria-expanded={openPin === p.id}
-              onClick={() => setOpenPin(openPin === p.id ? null : p.id)}
-              className="absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer touch-manipulation"
-              style={pos(p.x, p.z)}
-            >
-              <span className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-[#F5A524] text-xs shadow">📌</span>
-              {openPin === p.id && (
-                <span className="absolute bottom-full left-1/2 mb-1 w-max max-w-[180px] -translate-x-1/2 rounded-2xl bg-white px-3 py-2 text-left text-xs shadow-md">
-                  {p.text}
+        {(pos) =>
+          pinned.map((p) => {
+            const pin = placePins[p.category];
+            const { Icon } = placeCategories[p.category];
+
+            return (
+              <button
+                key={p.id}
+                type="button"
+                aria-label={`${p.name} 장소 카드 열기`}
+                onClick={() => {
+                  setSelectedId(p.id);
+                  setFocus({
+                    x: SPOTS[p.id].x,
+                    z: SPOTS[p.id].z,
+                  });
+                }}
+                className="absolute -translate-x-1/2 -translate-y-full cursor-pointer touch-manipulation focus-visible:outline-2"
+                style={pos(SPOTS[p.id].x, SPOTS[p.id].z)}
+              >
+                <span className="flex flex-col items-center">
+                  {pin ? (
+                    <img
+                      src={pin}
+                      alt=""
+                      draggable={false}
+                      className="h-16 w-16 select-none object-contain"
+                    />
+                  ) : (
+                    <>
+                      <span className="flex h-10 w-10 items-center justify-center rounded-full border-[3px] border-white bg-[#39D65A] text-white shadow-md">
+                        <Icon size={18} strokeWidth={2.2} aria-hidden="true" />
+                      </span>
+
+                      <span className="-mt-0.5 h-2 w-2 rotate-45 bg-[#39D65A]" />
+                    </>
+                  )}
+
+                  <span
+                    className={`max-w-[110px] truncate rounded-full bg-white px-2 py-0.5 text-[10px] font-medium shadow-sm ${
+                      pin ? "-mt-1" : "mt-0.5"
+                    }`}
+                  >
+                    {p.name}
+                  </span>
                 </span>
-              )}
-            </button>
-          )),
-          ...pinned.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              aria-label={`${p.name} 장소 카드 열기`}
-              onClick={() => {
-                setSelectedId(p.id);
-                setFocus({ x: SPOTS[p.id].x, z: SPOTS[p.id].z });
-              }}
-              className="absolute -translate-x-1/2 -translate-y-full cursor-pointer touch-manipulation"
-              style={pos(SPOTS[p.id].x, SPOTS[p.id].z)}
-            >
-              {/* 카테고리 아이콘 핀 + 이름 */}
-              <span className="flex flex-col items-center">
-                <span className="flex h-10 w-10 items-center justify-center rounded-full border-[3px] border-white bg-[#39D65A] text-white shadow-md">
-                  {(() => {
-                    const { Icon } = placeCategories[p.category];
-                    return <Icon size={18} strokeWidth={2.2} aria-hidden="true" />;
-                  })()}
-                </span>
-                <span className="-mt-0.5 h-2 w-2 rotate-45 bg-[#39D65A]" />
-                <span className="mt-0.5 max-w-[110px] truncate rounded-full bg-white px-2 py-0.5 text-[10px] font-medium shadow-sm">
-                  {p.name}
-                </span>
-              </span>
-            </button>
-          )),
-        ]}
+              </button>
+            );
+          })
+        }
       </CampusMap>
 
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 pt-4">
         <div className="pointer-events-auto px-4">
-          <MapHeader nickname={profile?.name ?? "닉네임"} avatarSrc={avatarSrc} />
+          <MapHeader
+            nickname={profile?.name ?? "닉네임"}
+            avatarSrc={avatarSrc}
+          />
         </div>
+
         <div className="pointer-events-auto mt-2 px-4">
           <PlaceFilterBar
             selected={filter}
-            onChange={(next) => setFilter(filter === next ? null : next)}
+            onChange={(next) =>
+              setFilter((current) => (current === next ? null : next))
+            }
             variant="map"
           />
         </div>
@@ -110,10 +123,13 @@ export default function MapPage({ places }: { places: Place[] }) {
             onClick={() => setSelectedId(null)}
             className="mx-auto mb-3 block h-1.5 w-12 cursor-pointer rounded-full bg-[#E4E0DC]"
           />
+
           <h2 className="font-jua text-xl">{selected.name}</h2>
+
           <p className="mt-1 text-xs text-[#948B84]">
             {placeCategories[selected.category].label} · {selected.description}
           </p>
+
           <div className="mt-4 grid grid-cols-[1fr_1.4fr] gap-2">
             <Link
               to={`/places/${selected.id}`}
@@ -121,6 +137,7 @@ export default function MapPage({ places }: { places: Place[] }) {
             >
               게시글 보기
             </Link>
+
             <button
               type="button"
               onClick={() => navigate(`/explore?place=${selected.id}`)}
@@ -130,6 +147,7 @@ export default function MapPage({ places }: { places: Place[] }) {
               3D로 들어가기
             </button>
           </div>
+
           <p className="mt-2 text-[11px] text-[#948B84]">
             이 장소 앞에서 캐릭터가 시작해요
           </p>
@@ -144,6 +162,7 @@ export default function MapPage({ places }: { places: Place[] }) {
           >
             <LocateFixed size={20} aria-hidden="true" />
           </button>
+
           <button
             type="button"
             onClick={() => navigate("/places/report")}

@@ -1,4 +1,4 @@
-import { Bell, UserRound } from "lucide-react";
+import { UserRound } from "lucide-react";
 
 type Props = {
   nickname: string;
@@ -7,7 +7,7 @@ type Props = {
 
 export default function MapHeader({ nickname, avatarSrc }: Props) {
   return (
-    <header className="flex items-center justify-between gap-2">
+    <header className="flex items-center">
       <div className="flex h-9 min-w-0 items-center gap-1.5 rounded-full bg-white py-1 pr-4 pl-1.5">
         <div className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#101010]">
           {avatarSrc ? (
@@ -20,17 +20,6 @@ export default function MapHeader({ nickname, avatarSrc }: Props) {
         <span className="max-w-[100px] truncate text-xs font-medium">
           {nickname}
         </span>
-      </div>
-
-      <div className="flex shrink-0 items-center gap-2">
-        <button
-          type="button"
-          aria-label="알림"
-          disabled
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-white"
-        >
-          <Bell size={18} strokeWidth={1.8} aria-hidden="true" />
-        </button>
       </div>
     </header>
   );
