@@ -15,7 +15,7 @@ export type PathData = { id: number; kind: string; points: XZ[] }
 export type Green = { id: string; kind: string; polygon: XZ[] }
 
 /** 지형: terrain.json 격자로 만든 땅. bbox 안쪽 칸은 위성사진, 바깥 여유 칸은 초록 */
-export function Ground({ meta }: { meta: Meta }) {
+export function Ground({ meta, field }: { meta: Meta; field?: XZ[] }) {
   const tex = useLoader(THREE.TextureLoader, BASE + 'satellite.jpg')
   tex.colorSpace = THREE.SRGBColorSpace
   tex.anisotropy = 8
@@ -34,22 +34,30 @@ export function Ground({ meta }: { meta: Meta }) {
         pos.set([x, t.heights[k], z], k * 3)
         uv.set([x / meta.sizeX + 0.5, 0.5 - z / meta.sizeZ], k * 2)
       }
-    const inner: number[] = [], outer: number[] = []
+    const inner: number[] = [], outer: number[] = [], photo: number[] = []
+    // 운동장 칸: 칸 중심이 운동장 외곽선 안이거나 4m 안쪽이면 위성 사진 (격자 계단이 운동장 둘레 밖에 생기게)
+    const nearField = (x: number, z: number) => !!field && (contains(field, x, z) || field.some(([ax, az], k) => {
+      const [bx, bz] = field[(k + 1) % field.length], dx = bx - ax, dz = bz - az
+      const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)))
+      return Math.hypot(x - ax - u * dx, z - az - u * dz) < 4
+    }))
     for (let j = 0; j < H - 1; j++)
       for (let i = 0; i < W - 1; i++) {
         const a = j * W + i, b = a + 1, c = a + W, d = c + 1
         const inside = i >= t.pad && i < t.pad + t.nx && j >= t.pad && j < t.pad + t.nz
-        ;(inside ? inner : outer).push(a, c, b, b, c, d)
+        ;(!inside ? outer : nearField((gridX(i) + gridX(i + 1)) / 2, (gridZ(j) + gridZ(j + 1)) / 2) ? photo : inner).push(a, c, b, b, c, d)
       }
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
-    g.setIndex([...inner, ...outer])
+    const all = [...inner, ...outer, ...photo]
+    g.setIndex(all)
     g.addGroup(0, inner.length, 0)
     g.addGroup(inner.length, outer.length, 1)
+    g.addGroup(inner.length + outer.length, photo.length, 2)
     g.computeVertexNormals()
-    return { geo: g, v: pos, idx: new Uint32Array([...inner, ...outer]) }
-  }, [meta])
+    return { geo: g, v: pos, idx: new Uint32Array(all) }
+  }, [meta, field])
   return (
     <RigidBody type="fixed" colliders={false}>
       <TrimeshCollider args={[v, idx]} />
@@ -57,6 +65,8 @@ export function Ground({ meta }: { meta: Meta }) {
         {/* 전부 잔디 (모델 부지 색과 이어지게). legacy 모드만 캠퍼스 안을 위성 사진으로 */}
         <meshStandardMaterial attach="material-0" map={SCENE_MODE === 'legacy' ? tex : grass} roughness={1} />
         <meshStandardMaterial attach="material-1" map={grass} roughness={1} />
+        {/* 운동장만 위성 사진 (트랙·라인이 보이게) */}
+        <meshStandardMaterial attach="material-2" map={tex} roughness={1} />
       </mesh>
     </RigidBody>
   )
@@ -64,6 +74,10 @@ export function Ground({ meta }: { meta: Meta }) {
 
 const WALK = new Set(['footway', 'path', 'pedestrian', 'steps', 'cycleway', 'living_street'])
 const ROAD_W: Record<string, number> = { trunk: 14, primary: 12, secondary: 10, tertiary: 8, residential: 6, unclassified: 6, service: 4.5 }
+
+// 한 번만 올려 둠: onUpdate로 translate하면 다시 그릴 때마다 쌓여서 잎이 줄기에서 떠올랐음
+const CROWN = new THREE.ConeGeometry(2.6, 7, 7).translate(0, 5.5, 0)
+const TRUNK = new THREE.CylinderGeometry(0.25, 0.35, 2.5, 5).translate(0, 1.25, 0)
 
 /** 숲(wood)·공원 영역에 나무를 흩뿌림. 건물·찻길 위는 피함 */
 export function Trees({ greens, buildings, paths, meta }: { greens: Green[]; buildings: Building[]; paths: PathData[]; meta: Meta }) {
@@ -114,12 +128,10 @@ export function Trees({ greens, buildings, paths, meta }: { greens: Green[]; bui
   }, [matrices])
   return (
     <>
-      <instancedMesh ref={crown} args={[undefined, undefined, matrices.length]} castShadow>
-        <coneGeometry args={[2.6, 7, 7]} onUpdate={(g) => g.translate(0, 5.5, 0)} />
+      <instancedMesh ref={crown} args={[CROWN, undefined, matrices.length]} castShadow>
         <meshStandardMaterial color="#3d5e32" roughness={1} />
       </instancedMesh>
-      <instancedMesh ref={trunk} args={[undefined, undefined, matrices.length]}>
-        <cylinderGeometry args={[0.25, 0.35, 2.5, 5]} onUpdate={(g) => g.translate(0, 1.25, 0)} />
+      <instancedMesh ref={trunk} args={[TRUNK, undefined, matrices.length]}>
         <meshStandardMaterial color="#5a4330" roughness={1} />
       </instancedMesh>
     </>

@@ -17,6 +17,8 @@ import { FitTerrain, ownedPaths } from './buildings/Buildings'
 
 // 길 아래 땅을 깎을 길들. 부지에 맞춘 뒤(onFit)에도 한 번 더: 부지 둘레 땅이 길 위로 다시 솟지 않게 (부지 면은 그대로)
 const corridors = (paths: PathData[]) => paths.filter((p) => !ownedPaths.has(p.id) && (ROAD_W[p.kind] || WALK_W[p.kind])).map((p) => ({ points: p.points, w: ROAD_W[p.kind] ?? WALK_W[p.kind] }))
+// 외곽선 넓이 (가장 큰 pitch = 대운동장)
+const area = (p: [number, number][]) => Math.abs(p.reduce((s, [x, z], i) => s + x * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * z, 0)) / 2
 
 type Data = { meta: Meta; buildings: Building[]; paths: PathData[]; greens: Green[]; details: Details }
 
@@ -62,7 +64,7 @@ export default function App() {
           {data && (
             <FitTerrain buildings={data.buildings} onFit={KMU ? undefined : () => carveCorridors(corridors(data.paths))} onDone={KMU ? undefined : () => sinkUnderStreets(data.paths)}>
               <Physics>
-                <Ground meta={data.meta} />
+                <Ground meta={data.meta} field={data.greens.filter((g) => g.kind === 'pitch').sort((a, b) => area(b.polygon) - area(a.polygon))[0]?.polygon} />
                 <Buildings buildings={data.buildings} />
                 {!KMU && <Streets paths={data.paths} details={data.details} buildings={data.buildings} />}
                 <Player />
