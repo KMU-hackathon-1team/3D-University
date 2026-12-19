@@ -6,7 +6,7 @@ const PX = 2; // 1m = 2px
 const BASE = import.meta.env.BASE_URL + "data/";
 
 type XZ = [number, number];
-type Data = {
+export type CampusData = {
   w: number;
   h: number;
   buildings: { id: string; name?: string; footprint: XZ[] }[];
@@ -24,16 +24,59 @@ type Props = {
   className?: string;
 };
 
-export default function CampusMap({ focus, children, onScroll, className = "" }: Props) {
-  const box = useRef<HTMLDivElement>(null);
-  const [data, setData] = useState<Data | null>(null);
-
+/** 지도 데이터 (한 번 받아 두고 같이 씀) */
+let cache: Promise<CampusData> | null = null;
+export function useCampusData() {
+  const [data, setData] = useState<CampusData | null>(null);
   useEffect(() => {
     const get = (f: string) => fetch(BASE + f).then((r) => r.json());
-    Promise.all([get("meta.json"), get("buildings.json"), get("paths.json")]).then(
-      ([meta, buildings, paths]) => setData({ w: meta.sizeX, h: meta.sizeZ, buildings, paths }),
+    cache ??= Promise.all([get("meta.json"), get("buildings.json"), get("paths.json")]).then(
+      ([meta, buildings, paths]) => ({ w: meta.sizeX, h: meta.sizeZ, buildings, paths }),
     );
+    cache.then(setData);
   }, []);
+  return data;
+}
+
+const pts = (p: XZ[]) => p.map(([x, z]) => `${x},${z}`).join(" ");
+const mid = (fp: XZ[]) => fp.reduce(([a, b], [x, z]) => [a + x / fp.length, b + z / fp.length], [0, 0]);
+
+/** 길·건물·건물 이름 (viewBox 단위 = m) */
+export function CampusShapes({ data, labels = true }: { data: CampusData; labels?: boolean }) {
+  return (
+    <>
+      {data.paths.map((p) => (
+        <polyline
+          key={p.id}
+          points={pts(p.points)}
+          fill="none"
+          stroke="#FFFFFF"
+          strokeWidth={ROAD.has(p.kind) ? 7 : 2.5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      ))}
+      {data.buildings.map((b) => (
+        <polygon key={b.id} points={pts(b.footprint)} fill="#DCE3EF" stroke="#9EACC8" strokeWidth={0.8} />
+      ))}
+      {labels &&
+        data.buildings
+          .filter((b) => b.name)
+          .map((b) => {
+            const [x, z] = mid(b.footprint);
+            return (
+              <text key={b.id} x={x} y={z} textAnchor="middle" dominantBaseline="middle" fontSize={6.5} fill="#4B4A55" fontWeight={500}>
+                {b.name}
+              </text>
+            );
+          })}
+    </>
+  );
+}
+
+export default function CampusMap({ focus, children, onScroll, className = "" }: Props) {
+  const box = useRef<HTMLDivElement>(null);
+  const data = useCampusData();
 
   const pos: Pos = (x, z) => ({ left: (x + (data?.w ?? 0) / 2) * PX, top: (z + (data?.h ?? 0) / 2) * PX });
   const center = () => {
@@ -52,10 +95,6 @@ export default function CampusMap({ focus, children, onScroll, className = "" }:
 
   if (!data) return <div className={`bg-[#EAF2E6] ${className}`} aria-busy="true" />;
 
-  const pts = (p: XZ[]) => p.map(([x, z]) => `${x},${z}`).join(" ");
-  const named = data.buildings.filter((b) => b.name);
-  const mid = (fp: XZ[]) => fp.reduce(([a, b], [x, z]) => [a + x / fp.length, b + z / fp.length], [0, 0]);
-
   return (
     <div
       ref={box}
@@ -69,28 +108,7 @@ export default function CampusMap({ focus, children, onScroll, className = "" }:
           role="img"
           aria-label="국민대학교 캠퍼스 지도"
         >
-          {data.paths.map((p) => (
-            <polyline
-              key={p.id}
-              points={pts(p.points)}
-              fill="none"
-              stroke="#FFFFFF"
-              strokeWidth={ROAD.has(p.kind) ? 7 : 2.5}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          ))}
-          {data.buildings.map((b) => (
-            <polygon key={b.id} points={pts(b.footprint)} fill="#DCE3EF" stroke="#9EACC8" strokeWidth={0.8} />
-          ))}
-          {named.map((b) => {
-            const [x, z] = mid(b.footprint);
-            return (
-              <text key={b.id} x={x} y={z} textAnchor="middle" dominantBaseline="middle" fontSize={6.5} fill="#4B4A55" fontWeight={500}>
-                {b.name}
-              </text>
-            );
-          })}
+          <CampusShapes data={data} />
         </svg>
         {children?.(pos)}
       </div>
