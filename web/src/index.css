@@ -1,4 +1,11 @@
 @import "tailwindcss";
+@import "@fontsource/jua/400.css";
+@import "@fontsource-variable/noto-sans-kr";
+
+@theme {
+  --font-jua: "Jua", sans-serif;
+  --font-noto: "Noto Sans KR Variable", sans-serif;
+}
 html,
 body,
 #root {
