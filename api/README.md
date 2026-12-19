@@ -19,24 +19,42 @@ api 폴더에서 `./gradlew test`를 실행하면 별도의 H2 메모리 DB를 �
 
 ## 건물별 게시판
 
-빌드 시 web/public/data/buildings.json을 포함합니다. 건물 목록이 변경되면 다시 빌드합니다.
-브라우저는 첫 목록 요청부터 `credentials: "include"`를 지정합니다. 서버는 1년간 유효한 HttpOnly UUID 쿠키로 작성자를 구분합니다. 쿠키를 지우면 이전 작성 권한을 복구할 수 없습니다.
+[팀 명세](https://app.notion.com/p/33f9b2801ee7804fa5ecefe0913666b7?v=33f9b2801ee780d1a769000cfea7842c)에 맞춘 API입니다. 빌드 시 web/public/data/buildings.json을 포함하므로 건물이 바뀌면 다시 빌드합니다.
 
-| 메서드 | 경로 | 입력 |
+첫 목록 조회부터 fetch에 `credentials: "include"`를 사용합니다. 서버가 발급하는 campus_visitor 쿠키는 HttpOnly이고 1년간 유지됩니다. 쿠키를 지우면 이전 글의 작성 권한을 복구할 수 없습니다. 내 글 조회·삭제, 수정, 좋아요 요청에는 기존 쿠키가 필요합니다.
+
+| 메서드 | 경로 | 입력 및 응답 |
 | --- | --- | --- |
-| GET | /api/posts | buildingId=way%2F172246888&page=0&size=20 (최신순, 최대 100개) |
-| POST | /api/posts | buildingId, title, content |
-| GET | /api/posts/{id} | 게시글 상세 |
-| PUT | /api/posts/{id} | title, content |
-| DELETE | /api/posts/{id} | 댓글과 좋아요도 삭제 |
-| GET | /api/posts/{id}/comments | 작성순 |
-| POST | /api/posts/{id}/comments | content |
-| DELETE | /api/posts/{id}/comments/{commentId} | 댓글 작성자만 가능 |
-| PUT | /api/posts/{id}/like | 중복 등록 방지 |
-| DELETE | /api/posts/{id}/like | 좋아요 취소 |
+| GET | /api/posts | buildingId=way%2F172246893&page=0&size=20 → buildingId, items, page, size, hasNext |
+| GET | /api/posts/{postId} | 게시글 상세와 images, createdAt, updatedAt |
+| POST | /api/posts | FormData에 buildingId, title, content, 선택 사항인 images를 담아 전송. 상세 객체 반환 (201) |
+| PATCH | /api/posts/{postId} | FormData로 title, content, images, removeImageIds 중 변경할 값만 전송 |
+| DELETE | /api/posts/{postId} | 첨부 파일과 댓글도 삭제 (204). 표의 /api/posts/{postId}/delete도 지원 |
+| GET | /api/posts/me | page, size → items, totalCount, page, size, hasNext. 항목에 buildingId와 buildingName 포함 |
+| POST | /api/posts/me/bulk-delete | JSON `{"postIds":[1,3]}` → deletedCount, deletedPostIds. 타인 글이나 없는 글 포함 시 전부 취소 |
+| DELETE | /api/posts/me | 모든 건물의 본인 작성 글 삭제 → deletedCount |
+| PUT | /api/posts/{postId}/like | postId, likeCount, isLiked |
+| DELETE | /api/posts/{postId}/like | postId, likeCount, isLiked |
 
-요청 본문은 JSON입니다. 제목은 120자, 본문은 5000자, 댓글은 1000자까지 허용합니다.
-응답의 mine은 본인 작성 여부, liked는 본인 좋아요 여부입니다.
-잘못된 입력은 400, 작성 권한 불일치는 403, 없는 글과 댓글은 404로 응답합니다.
+목록은 최신순이며 한 페이지에 1~100개를 요청할 수 있습니다. 첫 사진이 thumbnailUrl이며 사진이 없으면 null입니다. isMine은 본인 작성 여부, isLiked는 본인 좋아요 여부입니다. 날짜는 한국 시각(+09:00)입니다.
 
-현재 설정은 로컬 개발용입니다. 배포 전에는 HTTPS, 허용 출처, CSRF 보호와 데이터베이스 마이그레이션을 구성하세요.
+제목은 100자, 본문은 3,000자까지입니다. JPEG, PNG, GIF를 파일당 5MB, 2,500만 화소 이하로 최대 3장까지 첨부할 수 있습니다. images와 removeImageIds는 같은 키로 반복해서 추가합니다. 브라우저가 multipart 경계를 지정하도록 Content-Type은 직접 설정하지 않습니다. 이미지 URL은 API 서버 기준입니다.
+
+```js
+const form = new FormData()
+form.append("buildingId", "way/172246893")
+form.append("title", "도서관 이용 안내")
+form.append("content", "시험 기간 운영 시간입니다.")
+for (const file of files) form.append("images", file)
+const response = await fetch("http://localhost:8080/api/posts", {
+  method: "POST", credentials: "include", body: form
+})
+```
+
+오류 응답 예시를 참고하세요.
+
+```json
+{"code":"NOT_POST_OWNER","message":"삭제 권한이 없는 게시글이 포함되어 있습니다.","field":"postIds"}
+```
+
+기존 댓글 조회·작성(GET/POST /api/posts/{id}/comments)과 삭제(DELETE /api/posts/{id}/comments/{commentId})도 유지합니다. 배포 전 HTTPS, CORS, CSRF 보호와 DB 마이그레이션을 구성하세요.
