@@ -3,7 +3,7 @@
 import { SPOTS } from "../constants/spots";
 import { places } from "./places";
 import { missions } from "./missions";
-import { addPost, topPosts } from "./posts";
+import { addPin, addPost, pins, topPosts } from "./posts";
 import { completeMission, doneMissions } from "../utils/missionProgress";
 
 const RADIUS_M = 18;
@@ -56,6 +56,13 @@ export async function mockApi(path: string, options?: RequestInit): Promise<unkn
       return { id, done: true, newlyCompleted: !wasDone, completedAt: new Date().toISOString() };
     }
     return today();
+  }
+  if (route === "pins") {
+    if (method !== "POST") return pins();
+    const { text, tag, x, z } = json(options);
+    if (!text?.trim() || text.length > 120) fail("글은 1~120자로 써 주세요.");
+    if (!Number.isFinite(x) || !Number.isFinite(z)) fail("위치를 알 수 없어요.");
+    return addPin(x, z, text.trim(), tag);
   }
   if (route === "place-reports") {
     const body = options?.body as FormData;

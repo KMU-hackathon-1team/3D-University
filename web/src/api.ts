@@ -13,6 +13,7 @@ export type Mission = {
   done: boolean;
 };
 export type Tip = { id: string; emoji: string; text: string; likes: number; author: string; senior: boolean };
+export type Pin = { id: string; x: number; z: number; emoji: string; text: string; likes: number; author: string };
 export type Detail = { place: Place; posts: Tip[]; liked: boolean };
 export type Today = {
   date: string; items: Mission[]; recommendedId: string | null;

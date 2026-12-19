@@ -4,7 +4,7 @@ import { Pencil, X } from "lucide-react";
 import { toast } from "sonner";
 import { SPOTS } from "../../constants/spots";
 import type { Place } from "../../types/place";
-import { api, put, type Detail, type Today } from "../../api";
+import { api, put, type Detail, type Pin, type Today } from "../../api";
 import MissionPrompt from "./MissionPrompt";
 import { placeCategories } from "../../constants/placeCategories";
 import { focus, greet } from "../../scene/Player";
@@ -22,6 +22,7 @@ export default function GameOverlay({ places, capture }: { places: Place[]; capt
   const [detail, setDetail] = useState<Detail>();
   const [saving, setSaving] = useState(false);
   const [photo, setPhoto] = useState("");
+  const [pins, setPins] = useState<Pin[]>([]);
   const target = new URLSearchParams(location.search).get("mission");
   const missions = today?.items ?? [];
   const done = missions.filter(m => m.done);
@@ -30,6 +31,7 @@ export default function GameOverlay({ places, capture }: { places: Place[]; capt
     api<Today>("missions", { signal: controller.signal }).then(setToday).catch(() => {
       if (!controller.signal.aborted) toast.error("미션을 불러오지 못했어요.");
     });
+    api<Pin[]>("pins", { signal: controller.signal }).then(setPins).catch(() => {});
     return () => controller.abort();
   }, []);
   const [dismissed, setDismissed] = useState<string | null>(null); // 닫은 팝업 (그 장소를 떠나면 다시 뜸)
@@ -55,6 +57,7 @@ export default function GameOverlay({ places, capture }: { places: Place[]; capt
   const mission = available.find(m => m.id === target) ?? available[0];
   const place = places.find((p) => p.id === nearId);
   const placeId = place?.id;
+  const nearPins = pins.filter((p) => Math.hypot(p.x - pos.x, p.z - pos.z) <= NEAR_M).slice(-3);
   const popular = detail?.place.id === placeId ? detail?.posts.slice(0, 3) ?? [] : [];
   useEffect(() => {
     if (!placeId) return;
@@ -88,22 +91,24 @@ export default function GameOverlay({ places, capture }: { places: Place[]; capt
 
   const showPopup = nearId && dismissed !== nearId && view === "none";
 
-  const write = () => {
-    if (!place) return toast("게시물이 있는 장소 근처에서 남길 수 있어요");
-    setView("write");
-  };
+  // 장소 근처면 그 장소 글, 아니면 지금 자리에 핀 글
+  const write = () => setView("write");
   const submit = async () => {
-    if (!place || !text.trim() || saving) return;
+    if (!text.trim() || saving) return;
     setSaving(true);
     try {
-      await api(`places/${place.id}/posts`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: text.trim(), tag, x: focus.x, z: focus.z }),
-      });
+      const body = JSON.stringify({ text: text.trim(), tag, x: focus.x, z: focus.z });
+      const headers = { "Content-Type": "application/json" };
+      if (place) {
+        await api(`places/${place.id}/posts`, { method: "POST", headers, body });
+        api<Detail>(`places/${place.id}`).then(setDetail).catch(() => {});
+      } else {
+        const pin = await api<Pin>("pins", { method: "POST", headers, body });
+        setPins((all) => [...all, pin]);
+      }
       setText("");
       setTag(null);
       setView("posted");
-      api<Detail>(`places/${place.id}`).then(setDetail).catch(() => {});
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "글을 등록하지 못했어요.");
     } finally {
@@ -117,7 +122,7 @@ export default function GameOverlay({ places, capture }: { places: Place[]; capt
 
   return (
     <>
-      <Minimap x={pos.x} z={pos.z} near={nearId} />
+      <Minimap x={pos.x} z={pos.z} near={nearId} pins={pins} />
       {showPopup && mission && (
         <MissionPrompt mission={mission} saving={saving} dismiss={() => setDismissed(nearId)} complete={complete} />
       )}
@@ -136,6 +141,18 @@ export default function GameOverlay({ places, capture }: { places: Place[]; capt
           ))}
           {popular.length === 0 && <span className="rounded-2xl bg-white px-3 py-2 text-xs shadow">아직 글이 없어요. 첫 글을 남겨 보세요!</span>}
         </button>
+      )}
+
+      {/* 장소 밖 핀 글: 근처에 가면 말풍선 */}
+      {view === "none" && !place && !(showPopup && mission) && nearPins.length > 0 && (
+        <div className="pointer-events-none absolute top-52 left-4 z-30 flex max-w-[78%] flex-col items-start gap-1.5">
+          <span className="rounded-full bg-[#F5A524] px-3 py-1 text-xs font-bold text-white shadow">📌 여기 남긴 글</span>
+          {nearPins.map((p) => (
+            <span key={p.id} className="rounded-2xl rounded-tl-sm bg-white px-3 py-2 text-xs shadow">
+              {p.text} <span className="text-[#948B84]">· {p.author}</span>
+            </span>
+          ))}
+        </div>
       )}
 
       {/* 글 남기기 (G2) */}
@@ -178,9 +195,10 @@ export default function GameOverlay({ places, capture }: { places: Place[]; capt
       )}
 
       {/* G5 게임 안에서 글 남기기 */}
-      {view === "write" && place && (
+      {view === "write" && (
         <Sheet onClose={() => setView("none")}>
-          <h2 className="font-jua text-xl">📍 {place.name}에 남기기</h2>
+          <h2 className="font-jua text-xl">{place ? `📍 ${place.name}에 남기기` : "📌 여기에 남기기"}</h2>
+          {!place && <p className="mt-1 text-xs text-[#948B84]">지금 서 있는 자리에 핀으로 남아요</p>}
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -221,7 +239,7 @@ export default function GameOverlay({ places, capture }: { places: Place[]; capt
             <p className="font-jua text-2xl">{view === "posted" ? "🎉 글을 남겼어요!" : "🎉 미션 완료!"}</p>
             <p className="mt-2 text-sm text-[#6B625C]">
               {view === "posted"
-                ? "장소 상세의 추천 글에서 볼 수 있어요"
+                ? place ? "장소 상세의 추천 글에서 볼 수 있어요" : "지도와 3D에서 이 자리에 핀으로 보여요"
                 : `오늘의 미션 ${done.length} / ${missions.length} 완료`}
             </p>
             {view === "missionDone" && photo && (
