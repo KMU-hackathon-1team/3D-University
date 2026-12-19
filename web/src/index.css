@@ -23,6 +23,35 @@ body,
   white-space: nowrap;
   pointer-events: none;
 }
+/* 3D 미션 표시 (복슬이 머리 위) */
+.mission-badge {
+  background: #ffd84d;
+  color: #453731;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  animation: badge-hop 1s ease-in-out infinite;
+}
+@keyframes badge-hop { 50% { transform: translateY(-6px); } }
+/* 3D 글판: 가까이 가면 크게 읽히게 */
+.post-board {
+  width: 220px;
+  background: #fff;
+  color: #453731;
+  padding: 10px 14px;
+  border-radius: 18px 18px 18px 4px;
+  border: 3px solid #39d65a;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  font-size: 17px;
+  line-height: 1.35;
+  word-break: keep-all;
+  transform-origin: bottom center;
+}
+.post-board span { display: block; margin-top: 4px; font-size: 13px; color: #948b84; }
+@media (prefers-reduced-motion: reduce) { .mission-badge { animation: none; } }
 /* 게임 화면: 버튼 연타·두 손가락에 페이지가 확대되거나, 길게 눌러 글자 선택·메뉴가 뜨지 않게 */
 .game {
   touch-action: none;

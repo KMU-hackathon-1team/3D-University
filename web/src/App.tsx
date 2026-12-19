@@ -17,6 +17,7 @@ import { Buildings } from './buildings/Buildings'
 import { MODELS } from './buildings/models'
 import type { Building } from './buildings/kit'
 import { Player } from './scene/Player'
+import { MissionMarks, PostBoards } from './scene/Marks'
 import { FreeCam } from './scene/FreeCam'
 import { BASE, Ground, Labels, Sun, Trees, type Green, type Meta, type PathData } from './scene/World'
 import { ROAD_W, Streets, WALK_W, sinkUnderStreets, type Details } from './scene/Streets'
@@ -98,6 +99,7 @@ export default function App({ places }: { places: Place[] }) {
                 <Buildings buildings={data.buildings} />
                 {!KMU && <Streets paths={data.paths} details={data.details} buildings={data.buildings} />}
                 <Player />
+                {mode === 'walk' && <Suspense fallback={null}><MissionMarks /><PostBoards /></Suspense>}
                 <Labels buildings={KMU ? data.buildings.filter((b) => MODELS[b.id]) : data.buildings} />
               </Physics>
               <FirstFrames onReady={() => setDrawn(true)} />

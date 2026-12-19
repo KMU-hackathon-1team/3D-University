@@ -9,6 +9,7 @@ import MissionPrompt from "./MissionPrompt";
 import { placeCategories } from "../../constants/placeCategories";
 import { focus, greet } from "../../scene/Player";
 import Minimap from "./Minimap";
+import { setMarks } from "../../scene/markStore";
 
 const NEAR_M = 18; // 이 거리 안에 들어오면 팝업 (Figma G3)
 const TAGS = ["친구랑", "혼밥", "데이트"];
@@ -34,6 +35,8 @@ export default function GameOverlay({ places, capture }: { places: Place[]; capt
     api<Pin[]>("pins", { signal: controller.signal }).then(setPins).catch(() => {});
     return () => controller.abort();
   }, []);
+  // 3D 장면(복슬이·글판)에 넘김
+  useEffect(() => setMarks({ missions: today?.items ?? [], pins, placeIds: places.map((p) => p.id) }), [today, pins, places]);
   const [dismissed, setDismissed] = useState<string | null>(null); // 닫은 팝업 (그 장소를 떠나면 다시 뜸)
   const [view, setView] = useState<View>("none");
   const [text, setText] = useState("");
@@ -102,6 +105,7 @@ export default function GameOverlay({ places, capture }: { places: Place[]; capt
       if (place) {
         await api(`places/${place.id}/posts`, { method: "POST", headers, body });
         api<Detail>(`places/${place.id}`).then(setDetail).catch(() => {});
+        setMarks({ rev: Date.now() });
       } else {
         const pin = await api<Pin>("pins", { method: "POST", headers, body });
         setPins((all) => [...all, pin]);
