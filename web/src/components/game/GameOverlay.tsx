@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Pencil, X } from "lucide-react";
 import { toast } from "sonner";
 import { SPOTS } from "../../constants/spots";
-import type { Place } from "../../types/place";
+import type { Place, PlaceCategory } from "../../types/place";
 import { api, put, type Detail, type Pin, type Today } from "../../api";
 import MissionPrompt from "./MissionPrompt";
 import { placeCategories } from "../../constants/placeCategories";
@@ -41,6 +41,7 @@ export default function GameOverlay({ places, capture }: { places: Place[]; capt
   const [view, setView] = useState<View>("none");
   const [text, setText] = useState("");
   const [tag, setTag] = useState<string | null>(null);
+  const [category, setCategory] = useState<PlaceCategory | null>(null); // 핀 글 카테고리 (2D 지도 필터)
 
   // 캐릭터 위치를 0.25초마다 읽음
   useEffect(() => {
@@ -100,7 +101,7 @@ export default function GameOverlay({ places, capture }: { places: Place[]; capt
     if (!text.trim() || saving) return;
     setSaving(true);
     try {
-      const body = JSON.stringify({ text: text.trim(), tag, x: focus.x, z: focus.z });
+      const body = JSON.stringify({ text: text.trim(), tag, x: focus.x, z: focus.z, category: place ? null : category });
       const headers = { "Content-Type": "application/json" };
       if (place) {
         await api(`places/${place.id}/posts`, { method: "POST", headers, body });
@@ -112,6 +113,7 @@ export default function GameOverlay({ places, capture }: { places: Place[]; capt
       }
       setText("");
       setTag(null);
+      setCategory(null);
       setView("posted");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "글을 등록하지 못했어요.");
@@ -225,6 +227,21 @@ export default function GameOverlay({ places, capture }: { places: Place[]; capt
               </button>
             ))}
           </div>
+          {!place && (
+            <div className="mt-2 flex flex-wrap gap-2" aria-label="카테고리 (지도에서 이 카테고리로 보여요)">
+              {Object.entries(placeCategories).filter(([k]) => k !== "senior").map(([k, c]) => (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={category === k}
+                  onClick={() => setCategory(category === k ? null : (k as PlaceCategory))}
+                  className={`h-8 cursor-pointer rounded-full px-3 text-xs ${category === k ? "bg-[#39D65A] text-white" : "bg-white ring-1 ring-[#E4E0DC]"}`}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+          )}
           <button
             type="button"
             disabled={saving || !text.trim()}

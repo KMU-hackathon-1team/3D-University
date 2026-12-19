@@ -180,6 +180,15 @@ class ApiApplicationTests {
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.author").value("나"));
         mvc.perform(get("/api/pins")).andExpect(jsonPath("$[0].text").value("[혼밥] 여기 벤치 좋아요"))
                 .andExpect(jsonPath("$[0].author").value("익명"));
+        String pin = mapper.readTree(mvc.perform(get("/api/pins")).andReturn().getResponse().getContentAsByteArray()).get(0).get("id").asString();
+        mvc.perform(patch("/api/pins/" + pin).contentType("application/json").content("{\"text\":\"바뀜\"}"))
+                .andExpect(jsonPath("$.text").value("바뀜"));
+        mvc.perform(patch("/api/pins/" + pin).contentType("application/json").content("{\"category\":\"cat\"}"))
+                .andExpect(jsonPath("$.category").value("cat")).andExpect(jsonPath("$.text").value("바뀜"));
+        mvc.perform(post("/api/pins").cookie(me).contentType("application/json").content(body.replace("}", ",\"category\":\"dog\"}")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(delete("/api/pins/" + pin)).andExpect(status().isNoContent());
+        mvc.perform(get("/api/pins")).andExpect(jsonPath("$.length()").value(0));
     }
 
     @Test
@@ -194,5 +203,34 @@ class ApiApplicationTests {
                 .andExpect(status().isBadRequest());
         mvc.perform(post("/api/places/" + id + "/posts").cookie(me).contentType("application/json")
                 .content("{\"text\":\"고양이 자주 와요\",\"x\":-50,\"z\":-120}")).andExpect(status().isCreated());
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void adminEditAndDelete() throws Exception {
+        String id = addPlace("벤치", 10, 10), base = "/api/places/" + id;
+        var me = mvc.perform(get("/api/profile")).andReturn().getResponse().getCookie("campus_visitor");
+        mvc.perform(patch(base).contentType("application/json").content("{\"category\":\"cat\"}"))
+                .andExpect(jsonPath("$.category").value("cat")).andExpect(jsonPath("$.name").value("벤치"));
+        var out = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(2,2,1), "png", out);
+        mvc.perform(multipart(base + "/photo").file("photo", out.toByteArray()))
+                .andExpect(jsonPath("$.imageUrl").value("/api/places/" + id.substring(7) + "/photo"));
+        var res = mvc.perform(post(base + "/posts").cookie(me).contentType("application/json")
+                .content("{\"text\":\"hi\",\"x\":10,\"z\":10}")).andReturn().getResponse();
+        String tip = mapper.readTree(res.getContentAsByteArray()).get("id").asString();
+        mvc.perform(patch(base + "/posts/" + tip).contentType("application/json").content("{\"text\":\"bye\"}"))
+                .andExpect(jsonPath("$.text").value("bye"));
+        mvc.perform(delete(base + "/posts/" + tip)).andExpect(status().isNoContent());
+        mvc.perform(get(base)).andExpect(jsonPath("$.posts.length()").value(0));
+        mvc.perform(delete(base)).andExpect(status().isNoContent());
+        mvc.perform(get(base)).andExpect(status().isNotFound());
+
+        String m = addMission("정문","GREET",95,214);
+        mvc.perform(put("/api/missions/" + m).contentType("application/json")
+                .content("{\"name\":\"정문\",\"title\":\"바뀐 제목\",\"x\":95,\"z\":214,\"action\":\"PHOTO\"}"))
+                .andExpect(jsonPath("$.title").value("바뀐 제목")).andExpect(jsonPath("$.action").value("PHOTO"));
+        mvc.perform(delete("/api/missions/" + m)).andExpect(status().isNoContent());
+        mvc.perform(delete("/api/missions/" + m)).andExpect(status().isNotFound());
     }
 }

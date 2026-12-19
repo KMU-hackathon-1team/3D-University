@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Gamepad2, LocateFixed, Plus } from "lucide-react";
 import MapHeader from "../components/map/MapHeader";
@@ -8,6 +8,7 @@ import { getOnboardingProfile } from "../utils/onboarding";
 import { SPOTS } from "../constants/spots";
 import { placeCategories } from "../constants/placeCategories";
 import type { Place, PlaceCategory, PlaceFilter } from "../types/place";
+import { api, type Pin } from "../api";
 import rabbitFace from "../assets/images/rabbit-face.png";
 import catFace from "../assets/images/cat-face.png";
 import foodPin from "../assets/images/pins/food-pin.png";
@@ -23,8 +24,19 @@ const placePins: Partial<Record<PlaceCategory, string>> = {
   solo: foodPin,
 };
 
-export default function MapPage({ places }: { places: Place[] }) {
+export default function MapPage({ places: initial }: { places: Place[] }) {
   const navigate = useNavigate();
+  // 들어올 때마다 새로 받아서 관리 페이지·3D에서 새로 생긴 장소와 핀 글도 바로 뜨게
+  const [places, setPlaces] = useState(initial);
+  const [pins, setPins] = useState<Pin[]>([]);
+  const [pinId, setPinId] = useState<string | null>(null);
+  useEffect(() => {
+    api<Place[]>("places").then((all) => {
+      for (const { id, name, x, z } of all) if (x != null && z != null) SPOTS[id] = { name, x, z };
+      setPlaces(all);
+    }).catch(() => {});
+    api<Pin[]>("pins").then(setPins).catch(() => {});
+  }, []);
 
   const [profile] = useState(getOnboardingProfile);
   const [filter, setFilter] = useState<PlaceFilter | null>(null);
@@ -40,6 +52,9 @@ export default function MapPage({ places }: { places: Place[] }) {
   );
 
   const selected = pinned.find((p) => p.id === selectedId);
+  // 3D에서 장소 밖에 남긴 핀 글: 카테고리가 있으면 그 필터에서, 없으면 '전체'에서만 보임
+  const shownPins = pins.filter((p) => filter === null || (filter !== "senior" && p.category === filter));
+  const pin = shownPins.find((p) => p.id === pinId);
 
   return (
     <section className="relative isolate h-full overflow-hidden bg-[#E7F3F8] font-noto text-[#453731]">
@@ -92,7 +107,18 @@ export default function MapPage({ places }: { places: Place[] }) {
                 </span>
               </button>
             );
-          })
+          }).concat(shownPins.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              aria-label={`핀 글: ${p.text}`}
+              onClick={() => { setPinId(p.id); setSelectedId(null); setFocus({ x: p.x, z: p.z }); }}
+              className="absolute -translate-x-1/2 -translate-y-full cursor-pointer touch-manipulation text-2xl drop-shadow focus-visible:outline-2"
+              style={pos(p.x, p.z)}
+            >
+              📌
+            </button>
+          )))
         }
       </CampusMap>
 
@@ -114,6 +140,14 @@ export default function MapPage({ places }: { places: Place[] }) {
           />
         </div>
       </div>
+
+      {pin && !selected && (
+        <div className="absolute inset-x-0 bottom-0 z-20 rounded-t-[28px] bg-white px-5 pt-3 pb-6 shadow-[0_-6px_24px_rgba(0,0,0,0.08)]">
+          <button type="button" aria-label="핀 글 닫기" onClick={() => setPinId(null)} className="mx-auto mb-3 block h-1.5 w-12 cursor-pointer rounded-full bg-[#E4E0DC]" />
+          <p className="text-xs text-[#948B84]">📌 {pin.category ? placeCategories[pin.category].label + " · " : ""}{pin.author}</p>
+          <p className="mt-1 text-base">{pin.text}</p>
+        </div>
+      )}
 
       {selected ? (
         <div className="absolute inset-x-0 bottom-0 z-20 rounded-t-[28px] bg-white px-5 pt-3 pb-5 shadow-[0_-6px_24px_rgba(0,0,0,0.08)] motion-safe:animate-[map-card-enter_180ms_ease-out_both]">

@@ -17,6 +17,7 @@ export default function AdminMissionPage() {
   const [saving, setSaving] = useState(false);
   const [focus, setFocus] = useState(START);
   const [at, setAt] = useState(START);
+  const [editing, setEditing] = useState<string | null>(null); // 고치는 중인 미션 id
   const load = () => api<Today>("missions").then((t) => setList(t.items)).catch(() => toast.error("미션을 불러오지 못했어요."));
   useEffect(() => { load(); }, []);
 
@@ -31,12 +32,13 @@ export default function AdminMissionPage() {
     e.preventDefault();
     setSaving(true);
     try {
-      await api("missions", {
-        method: "POST", headers: adminHeaders(),
+      await api(editing ? `missions/${editing}` : "missions", {
+        method: editing ? "PUT" : "POST", headers: adminHeaders(),
         body: JSON.stringify({ ...form, x: Math.round(at.x), z: Math.round(at.z) }),
       });
-      toast.success("미션을 추가했어요.");
+      toast.success(editing ? "미션을 고쳤어요." : "미션을 추가했어요.");
       setForm(empty);
+      setEditing(null);
       load();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "추가하지 못했어요.");
@@ -45,9 +47,26 @@ export default function AdminMissionPage() {
     }
   };
 
+  const edit = (m: Mission & { name?: string }) => {
+    setEditing(m.id);
+    setForm({ spot: m.spot, name: m.name ?? "", emoji: m.emoji, title: m.title, description: m.description, action: m.action });
+    setFocus({ x: m.x, z: m.z });
+    scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const remove = async (m: Mission) => {
+    if (!confirm(`"${m.title}" 미션을 지울까요?`)) return;
+    try {
+      await api(`missions/${m.id}`, { method: "DELETE", headers: adminHeaders() });
+      toast.success("미션을 지웠어요.");
+      load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "지우지 못했어요.");
+    }
+  };
+
   return (
     <main className="mx-auto max-w-lg space-y-6 p-6">
-      <h1 className="text-2xl font-bold">미션 추가 (데모용)</h1>
+      <h1 className="text-2xl font-bold">미션 관리 (데모용)</h1>
       <Link className="text-sm underline" to="/admin/posts">게시글 쓰기</Link>
       <AdminTokenInput />
       <form onSubmit={submit} className="space-y-3">
@@ -70,13 +89,22 @@ export default function AdminMissionPage() {
           </select>
         </label>
         <button disabled={saving} className="w-full rounded-full bg-green-600 py-3 font-bold text-white disabled:opacity-50">
-          {saving ? "추가 중…" : "미션 추가"}
+          {saving ? "저장 중…" : editing ? `${editing} 미션 고치기` : "미션 추가"}
         </button>
+        {editing && (
+          <button type="button" className="w-full rounded-full border py-2" onClick={() => { setEditing(null); setForm(empty); }}>고치기 취소</button>
+        )}
       </form>
       <section>
         <h2 className="mb-2 font-bold">지금 미션 {list.length}개</h2>
         <ul className="space-y-1 text-sm">
-          {list.map((m) => <li key={m.id}>{m.emoji} <b>{m.id}</b> {m.title} · ({m.x}, {m.z}) {m.action}</li>)}
+          {list.map((m) => (
+            <li key={m.id} className="flex items-center gap-2">
+              <span className="flex-1">{m.emoji} <b>{m.id}</b> {m.title} · ({m.x}, {m.z}) {m.action}</span>
+              <button type="button" className="underline" onClick={() => edit(m)}>수정</button>
+              <button type="button" className="text-red-600 underline" onClick={() => remove(m)}>삭제</button>
+            </li>
+          ))}
         </ul>
       </section>
     </main>

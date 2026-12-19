@@ -35,7 +35,7 @@ export function addPost(placeId: string, text: string, tag?: string) {
 }
 
 // 장소 근처가 아닌 곳에 쓴 글: 그 자리 좌표로 핀이 됨
-export type Pin = Omit<Post, "placeId"> & { x: number; z: number };
+export type Pin = Omit<Post, "placeId"> & { x: number; z: number; category?: import("../types/place").PlaceCategory | null };
 const PINS = "myPins";
 export const pins = (): Pin[] => {
   try {
@@ -44,8 +44,8 @@ export const pins = (): Pin[] => {
     return [];
   }
 };
-export function addPin(x: number, z: number, text: string, tag?: string) {
-  const pin: Pin = { id: `pin-${Date.now()}`, x, z, emoji: "📌", text: tag ? `[${tag}] ${text}` : text, likes: 0, author: "나" };
+export function addPin(x: number, z: number, text: string, tag?: string, category?: Pin["category"]) {
+  const pin: Pin = { id: `pin-${Date.now()}`, x, z, emoji: "📌", text: tag ? `[${tag}] ${text}` : text, likes: 0, author: "나", category };
   localStorage.setItem(PINS, JSON.stringify([...pins(), pin]));
   return pin;
 }

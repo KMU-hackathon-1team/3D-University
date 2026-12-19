@@ -15,6 +15,10 @@ class MissionEntry {
     protected MissionEntry() {}
 
     MissionEntry(MissionController.NewMission n) {
+        set(n);
+    }
+
+    void set(MissionController.NewMission n) {
         spot = n.spot(); name = n.name(); emoji = n.emoji(); title = n.title(); description = n.description();
         x = n.x(); z = n.z(); action = n.action();
     }
