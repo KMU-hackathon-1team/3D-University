@@ -9,7 +9,7 @@ import type { PlaceFilter } from "../types/place";
 
 export default function BoardPage() {
   const [tab, setTab] = useState<BoardTab>("ranking");
-  const [filter, setFilter] = useState<PlaceFilter>("senior");
+  const [filter, setFilter] = useState<PlaceFilter | null>(null);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
 
@@ -20,7 +20,7 @@ export default function BoardPage() {
     .filter((place) =>
       isSearching
         ? place.name.toLowerCase().includes(keyword)
-        : filter === "senior" || place.category === filter,
+        : filter === null || filter === "senior" || place.category === filter,
     )
     .sort((a, b) =>
       !isSearching && filter === "senior"
@@ -85,7 +85,10 @@ export default function BoardPage() {
         <>
           {!isSearching && (
             <div className="mt-4">
-              <PlaceFilterBar selected={filter} onChange={setFilter} />
+              <PlaceFilterBar
+                selected={filter}
+                onChange={(next) => setFilter(filter === next ? null : next)}
+              />
             </div>
           )}
 

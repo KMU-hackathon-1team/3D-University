@@ -2,7 +2,7 @@ import { placeCategories } from "../../constants/placeCategories";
 import type { PlaceFilter } from "../../types/place";
 
 type Props = {
-  selected: PlaceFilter;
+  selected: PlaceFilter | null;
   onChange: (filter: PlaceFilter) => void;
   variant?: "board" | "map";
 };
