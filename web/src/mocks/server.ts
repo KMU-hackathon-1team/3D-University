@@ -21,15 +21,17 @@ const fail = (message: string) => { throw new Error(message); };
 const allPlaces = () =>
   places.map((p) => ({ ...p, x: SPOTS[p.id]?.x ?? null, z: SPOTS[p.id]?.z ?? null }));
 
+// /admin/missions 에서 추가한 미션 (이 기기에만)
+type Added = { id: string; spot: string; name: string; emoji: string; title: string; description: string; x: number; z: number; action: string };
+const added = () => read<Added[]>("customMissions", []);
+const allMissions = () => [
+  ...missions.map((m) => ({ ...m, name: SPOTS[m.spot]?.name ?? m.spot, x: SPOTS[m.spot]?.x ?? 0, z: SPOTS[m.spot]?.z ?? 0 })),
+  ...added(),
+];
+
 function today() {
   const done = doneMissions();
-  const items = missions.map((m) => ({
-    ...m,
-    name: SPOTS[m.spot]?.name ?? m.spot,
-    x: SPOTS[m.spot]?.x ?? 0,
-    z: SPOTS[m.spot]?.z ?? 0,
-    done: done.includes(m.id),
-  }));
+  const items = allMissions().map((m) => ({ ...m, done: done.includes(m.id) }));
   return {
     date: new Date().toLocaleDateString("sv"),
     items,
@@ -49,8 +51,17 @@ export async function mockApi(path: string, options?: RequestInit): Promise<unkn
     return read("onboardingProfile", null);
   }
   if (route === "missions") {
+    if (method === "POST") {
+      const { spot, name, emoji, title, description, x, z, action } = json(options);
+      if (!name?.trim() || !title?.trim()) fail("장소 이름과 미션 제목을 써 주세요.");
+      if (!Number.isFinite(x) || !Number.isFinite(z)) fail("캠퍼스 좌표 x와 z를 함께 보내 주세요.");
+      const m = { id: "c" + Date.now(), spot: spot || "custom", name: name.trim(), emoji: emoji?.trim() || "📍",
+        title: title.trim(), description: description?.trim() ?? "", x, z, action };
+      write("customMissions", [...added(), m]);
+      return m;
+    }
     if (method === "PUT" && sub === "complete") {
-      if (!missions.some((m) => m.id === id)) fail("없는 미션이에요.");
+      if (!allMissions().some((m) => m.id === id)) fail("없는 미션이에요.");
       const wasDone = doneMissions().includes(id);
       completeMission(id);
       return { id, done: true, newlyCompleted: !wasDone, completedAt: new Date().toISOString() };
