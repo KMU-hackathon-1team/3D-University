@@ -20,36 +20,21 @@ class PlaceController {
     record Receipt(long reportId, String status, Instant createdAt) {}
     private static final Set<String> CATEGORIES = Set.of("food","date","cat","freeTime","solo","photo");
     private static final Set<String> LANDMARKS = Set.of("gate","mirae","bugak","library","gonghak");
-    private static final List<Place> INITIAL = List.of(
-        new Place("1","플레이스엔","food","만원대 맛집 · 교내 명당",32,24,"오늘 확인","senior",null,115d,35d,"1"),
-        new Place("2","지하세계","food","제육 · 부대찌개 · 정문 앞",27,19,"어제 확인","senior",null,80d,208d,"2"),
-        new Place("3","꿀사발 떡볶이","food","국물떡볶이 · 정문 건너편",19,12,"2일 전 확인","hot",null,45d,262d,"3"),
-        new Place("4","천원의 아침","food","학식 아침 · 1,000원",15,9,"3일 전 확인",null,null,-18d,152d,"4"),
-        new Place("5","정릉시장","food","시장 간식 · 수업 후",6,4,"등록 5일째",null,null,null,null,null)
-    );
-
-    private static final List<Tip> TIPS = List.of(
-        new Tip("p1","3","🔥","어묵튀김 꼭 추가하세요",32,"국문 23",true),
-        new Tip("p2","3","📷","가게 앞 치즈냥이 오늘도 있음",19,"시디 24",false),
-        new Tip("p3","3","❓","혼밥 괜찮아요? 자리 넉넉해요",7,"경영 25",false),
-        new Tip("p4","4","🍚","8시 반 전에 가야 안 끊겨요",21,"컴공 22",true),
-        new Tip("p5","4","💡","학생증 꼭 챙기세요",9,"기계 24",false),
-        new Tip("p6","1","🌿","본부관 앞 잔디 공강 명당",14,"법학 23",true),
-        new Tip("p7","2","🍲","부대찌개 2인분부터인데 양 많아요",11,"건축 24",false)
-    );
 
     private final EntityManager db;
     private final Visitor visitor;
+    private final com.kmu.api.global.config.AdminToken admin;
 
-    PlaceController(EntityManager db, Visitor visitor) {
+    PlaceController(EntityManager db, Visitor visitor, com.kmu.api.global.config.AdminToken admin) {
         this.db = db;
         this.visitor = visitor;
+        this.admin = admin;
     }
 
     @GetMapping("/places")
     @Transactional(readOnly=true)
     public List<Place> places() {
-        var result = new ArrayList<>(INITIAL);
+        var result = new ArrayList<Place>();
         var reports = db.createQuery("from PlaceReport where approved=true order by id desc", PlaceReport.class)
                 .getResultList();
         for (var r : reports) {
@@ -70,12 +55,10 @@ class PlaceController {
     public Detail detail(@PathVariable String id) {
         var place = find(id);
         var favorite = db.find(PlaceFavorite.class, visitor.id() + ":" + id);
-        var posts = new ArrayList<>(TIPS.stream().filter(t -> t.placeId.equals(id))
-                .sorted(Comparator.comparingInt(Tip::likes).reversed()).toList());
+        var posts = new ArrayList<Tip>();
         var recent = db.createQuery("from PlaceTip where placeId = :id order by id desc", PlaceTip.class)
                 .setParameter("id",id).setMaxResults(5).getResultList();
         recent.forEach(t -> posts.add(tip(t)));
-        // Preserve a slot for the latest local contribution alongside the popular tips.
         return new Detail(place, favorite != null, posts.stream().limit(5).toList());
     }
 
@@ -135,11 +118,12 @@ class PlaceController {
 
     record NewPlace(String name, String category, String description, Double x, Double z) {}
 
-    // shortcut: 인증 없는 데모 데이터 입력용 (/admin/posts), 승인 없이 바로 지도에 뜸. 운영 전엔 막기
+    // 데모 데이터 입력용 (/admin/posts, 관리자 토큰), 승인 없이 바로 지도에 뜸
     @PostMapping("/places")
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
-    public Place addPlace(@RequestBody NewPlace in) {
+    public Place addPlace(@RequestHeader(value="X-Admin-Token", required=false) String token, @RequestBody NewPlace in) {
+        admin.check(token);
         if (in.x == null || in.z == null || !Double.isFinite(in.x) || !Double.isFinite(in.z)
                 || Math.abs(in.x)>419 || Math.abs(in.z)>345) throw ApiError.invalid("position");
         if (in.name == null || in.name.isBlank() || in.name.length()>40) throw ApiError.invalid("name");

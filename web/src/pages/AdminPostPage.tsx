@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { api } from "../api";
 import type { Place } from "../types/place";
 import MapPick from "../components/admin/MapPick";
+import AdminTokenInput, { adminHeaders } from "../components/admin/AdminToken";
 import { placeCategories } from "../constants/placeCategories";
 import { SPOTS } from "../constants/spots";
 
@@ -35,7 +36,7 @@ export default function AdminPostPage() {
     setSaving(true);
     try {
       const headers = { "Content-Type": "application/json" };
-      const place = near ?? await api<Place>("places", { method: "POST", headers,
+      const place = near ?? await api<Place>("places", { method: "POST", headers: adminHeaders(),
         body: JSON.stringify({ name, category, x: Math.round(at.x), z: Math.round(at.z) }) });
       if (!near) {
         setPlaces((all) => [...all, place]);
@@ -57,6 +58,7 @@ export default function AdminPostPage() {
     <main className="mx-auto max-w-lg space-y-4 p-6">
       <h1 className="text-2xl font-bold">게시글 쓰기 (데모용)</h1>
       <p className="text-sm">장소 근처에 핀을 두면 그 장소 글, 아니면 카테고리를 골라 새 장소를 만들어요. 글쓴이는 이 브라우저 프로필 닉네임으로 올라가요. <Link className="underline" to="/admin/missions">미션 추가</Link></p>
+      <AdminTokenInput />
       <label className="block">바로 가기
         <select className={input} value="" onChange={(e) => { const p = places.find((p) => p.id === e.target.value); if (p?.x != null && p.z != null) setFocus({ x: p.x, z: p.z }); }}>
           <option value="">장소로 지도 옮기기</option>
