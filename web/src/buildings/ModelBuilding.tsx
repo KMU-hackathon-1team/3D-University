@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { RigidBody, TrimeshCollider } from '@react-three/rapier'
 import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import { terrain } from '../terrain'
@@ -9,9 +10,9 @@ import { Z_FIX } from './models'
  * - 원본 지형(terrain-kmu.json)을 쓰면 해발 → 우리 높이(bbox 최저점 0)로만 옮겨서 제자리에 그대로
  * - AWS 지형이면 모델의 가장 낮은 점을 외곽선 아래 가장 낮은 땅(ground)에 맞춤
  */
-export function ModelBuilding({ files, ground, offsetY = 0 }: { files: string[]; ground: number; offsetY?: number }) {
+export function ModelBuilding({ files, ground, offsetY = 0, collide = false }: { files: string[]; ground: number; offsetY?: number; collide?: boolean }) {
   const gltfs = useGLTF(files.map((f) => import.meta.env.BASE_URL + 'models/' + f))
-  const { group, offset } = useMemo(() => {
+  const { group, offset, col } = useMemo(() => {
     const group = new THREE.Group()
     // 복제: StrictMode가 useMemo를 두 번 돌려도 원본 장면을 한 그룹에서 빼앗아 가지 않게
     for (const g of gltfs) group.add(g.scene.clone(true))
@@ -21,9 +22,14 @@ export function ModelBuilding({ files, ground, offsetY = 0 }: { files: string[];
     const c = box.getCenter(new THREE.Vector3())
     const t = terrain()
     const y = t.source === 'kmu-campus-map' ? offsetY - (t.sea ?? 0) : ground - box.min.y - 0.3
-    return { group, offset: new THREE.Vector3(0, y, c.z * Z_FIX) }
-  }, [gltfs, ground, offsetY])
-  return <primitive object={group} position={offset} />
+    return { group, offset: new THREE.Vector3(0, y, c.z * Z_FIX), col: collide ? trimeshOf(group) : null }
+  }, [gltfs, ground, offsetY, collide])
+  return (
+    <group position={offset}>
+      <primitive object={group} />
+      {col && col.idx.length > 0 && <RigidBody type="fixed" colliders={false}><TrimeshCollider args={[col.v, col.idx]} /></RigidBody>}
+    </group>
+  )
 }
 
 /** 인스턴싱(창문 등 반복 부품) 위치까지 포함한 실제 범위 */
@@ -35,4 +41,23 @@ function boundsOf(root: THREE.Object3D) {
     else if ((o as THREE.Mesh).isMesh) { const g = (o as THREE.Mesh).geometry; g.computeBoundingBox(); b.copy(g.boundingBox!).applyMatrix4(o.matrixWorld); box.union(b) }
   })
   return box
+}
+
+/** 충돌용 삼각형: 일반 메시만 (인스턴싱된 창틀·난간 같은 작은 반복 부품은 빼서 가볍게). 일반 메시가 없는 모델은 인스턴스까지 */
+function trimeshOf(root: THREE.Object3D, instances = false): { v: Float32Array; idx: Uint32Array } {
+  const v: number[] = [], idx: number[] = [], p = new THREE.Vector3(), im = new THREE.Matrix4(), w = new THREE.Matrix4()
+  root.traverse((o) => {
+    const m = o as THREE.InstancedMesh
+    if (!m.isMesh || (m.isInstancedMesh && !instances)) return
+    const pos = m.geometry.getAttribute('position'), ix = m.geometry.getIndex()
+    for (let k = 0; k < (m.isInstancedMesh ? m.count : 1); k++) {
+      if (m.isInstancedMesh) { m.getMatrixAt(k, im); w.multiplyMatrices(m.matrixWorld, im) } else w.copy(m.matrixWorld)
+      const base = v.length / 3
+      for (let i = 0; i < pos.count; i++) { p.fromBufferAttribute(pos, i).applyMatrix4(w); v.push(p.x, p.y, p.z) }
+      if (ix) for (let i = 0; i < ix.count; i++) idx.push(base + ix.getX(i))
+      else for (let i = 0; i < pos.count; i++) idx.push(base + i)
+    }
+  })
+  if (!idx.length && !instances) return trimeshOf(root, true)
+  return { v: new Float32Array(v), idx: new Uint32Array(idx) }
 }
