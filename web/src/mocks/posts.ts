@@ -19,6 +19,25 @@ export const posts: Post[] = [
   { id: "p7", placeId: "2", emoji: "🍲", text: "부대찌개 2인분부터인데 양 많아요", likes: 11, author: "건축 24" },
 ];
 
-/** 장소의 인기글 (좋아요 순) */
+// shortcut: 백엔드가 없어 내가 쓴 글은 이 기기(localStorage)에만, API가 생기면 이 두 함수만 fetch로 바꾸기
+const MINE = "myPosts";
+const mine = (): Post[] => {
+  try {
+    return JSON.parse(localStorage.getItem(MINE) ?? "[]");
+  } catch {
+    return [];
+  }
+};
+
+/** 장소의 인기글 (좋아요 순, 같으면 최신 글 먼저) */
 export const topPosts = (placeId: string, n = 3) =>
-  posts.filter((p) => p.placeId === placeId).sort((a, b) => b.likes - a.likes).slice(0, n);
+  [...mine().reverse(), ...posts]
+    .filter((p) => p.placeId === placeId)
+    .sort((a, b) => b.likes - a.likes)
+    .slice(0, n);
+
+export function addPost(placeId: string, text: string, tag?: string) {
+  const post: Post = { id: `my-${Date.now()}`, placeId, emoji: "✏️", text: tag ? `[${tag}] ${text}` : text, likes: 0, author: "나" };
+  localStorage.setItem(MINE, JSON.stringify([...mine(), post]));
+  return post;
+}

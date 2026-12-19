@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Check, Gamepad2, MapPin } from "lucide-react";
-import { missions } from "../mocks/missions";
+import { missions as all } from "../mocks/missions";
+import { doneMissions } from "../utils/missionProgress";
 import { SPOTS } from "../constants/spots";
 
 const filters = [
@@ -12,6 +13,10 @@ const filters = [
 type Filter = (typeof filters)[number]["key"];
 
 export default function MissionPage() {
+  const [missions] = useState(() => {
+    const done = doneMissions();
+    return all.map((m) => ({ ...m, done: done.includes(m.id) }));
+  });
   const navigate = useNavigate();
   const [filter, setFilter] = useState<Filter>("all");
   // 내 위치를 모르니 '가장 가까운' 대신 고른 미션(기본: 첫 진행 전 미션) 장소에서 시작
