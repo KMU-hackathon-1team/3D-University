@@ -5,7 +5,7 @@ import PlaceFilterBar from "../components/common/PlaceFilterBar";
 import type { PlaceFilter } from "../types/place";
 
 export default function MapPage() {
-  const [filter, setFilter] = useState<PlaceFilter>("senior");
+  const [filter, setFilter] = useState<PlaceFilter | null>(null);
 
   return (
     <section className="relative isolate h-full overflow-hidden bg-[#E7F3F8] font-noto text-[#453731]">
@@ -17,7 +17,7 @@ export default function MapPage() {
         <div className="pointer-events-auto mt-2 px-4">
           <PlaceFilterBar
             selected={filter}
-            onChange={setFilter}
+            onChange={(next) => setFilter(filter === next ? null : next)}
             variant="map"
           />
         </div>
