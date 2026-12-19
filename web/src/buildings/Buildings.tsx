@@ -66,7 +66,8 @@ export function FitTerrain({ buildings, onFit, onDone, children }: { buildings: 
     fitted = terrain()
     const tris = (part: 'site' | 'body' | 'all') => withModel.flatMap((b, k) => siteTriangles(loaded[k].map((g) => g.scene), MODELS[b.id], lowestUnder(b.footprint), OFFSET_Y[b.id], part))
     const all = tris('all')
-    fitToSurfaces(tris('site'), tris('body'), all)
+    // onModel 범위는 인스턴싱 부품까지 다: 모델 지붕·도로(road-se, east-road 등)가 인스턴스라 빼면 우리 길이 그 안을 지나감
+    fitToSurfaces(tris('site'), all, all)
     const before = terrain().heights.slice()
     onFit?.()
     rampSiteEdges(all, before)
