@@ -49,3 +49,15 @@ body,
 .hud .mode {
   color: #ffd65c;
 }
+/* 게임 화면: 버튼 연타·두 손가락에 페이지가 확대되거나, 길게 눌러 글자 선택·메뉴가 뜨지 않게 */
+.game {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.game textarea {
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: manipulation;
+}

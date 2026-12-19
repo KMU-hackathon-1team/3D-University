@@ -8,6 +8,7 @@ import { SCENE_MODE } from '../sceneMode'
 import * as THREE from 'three'
 import { centroid, contains, inset, type Building, type XZ } from '../buildings/kit'
 import { focus } from './Player'
+import { touch } from '../input'
 
 export const BASE = import.meta.env.BASE_URL + 'data/'
 export type Meta = { sizeX: number; sizeZ: number }
@@ -156,7 +157,7 @@ export function Sun() {
         ref={light}
         intensity={2}
         castShadow
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={touch ? [1024, 1024] : [2048, 2048]}
         shadow-camera-left={-150}
         shadow-camera-right={150}
         shadow-camera-top={150}

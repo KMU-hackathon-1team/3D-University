@@ -9,7 +9,7 @@ import { spotFromUrl } from './constants/spots'
 import TouchControls from './components/game/TouchControls'
 import { SHOT, Snapshots } from './scene/Snapshots'
 import { Physics } from '@react-three/rapier'
-import { attachInput, mode as inputMode } from './input'
+import { attachInput, mode as inputMode, touch } from './input'
 import { carveCorridors, flattenToEdge, setTerrain, sinkTo } from './terrain'
 import { KMU, SCENE_MODE } from './sceneMode'
 import { PLAZAS, SINK, applyPathFixes } from './scene/manual'
@@ -77,13 +77,13 @@ export default function App({ places }: { places: Place[] }) {
 
   return (
     // 다른 화면과 같은 모바일 폭 틀 (하단바 없이 전체화면 게임)
-    <div className="relative mx-auto h-dvh w-full max-w-[480px] overflow-hidden bg-[#E7F3F8]">
+    <div className="game relative mx-auto h-dvh w-full max-w-[480px] overflow-hidden bg-[#E7F3F8]">
       <Canvas onCreated={({ gl, scene, camera }) => {
         capture.current = () => {
           gl.render(scene, camera)
           return gl.domElement.toDataURL("image/jpeg", 0.9)
         }
-      }} shadows camera={{ fov: 60, near: 0.3, far: 3000 }} style={{ touchAction: 'none' }}>
+      }} shadows dpr={[1, touch ? 1.5 : 2]} camera={{ fov: 60, near: 0.3, far: 3000 }} style={{ touchAction: 'none' }}>
         <Input onMode={setMode} />
         <Sky sunPosition={[120, 200, 80]} />
         <fog attach="fog" args={['#cfe0ee', 350, 1500]} />
