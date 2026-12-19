@@ -3,10 +3,10 @@ import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame, useLoader, useThree } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import { RigidBody, TrimeshCollider, useRapier } from '@react-three/rapier'
-import { gridX, gridZ, heightAt, buildingBase, terrain } from '../terrain'
+import { drape, gridX, gridZ, heightAt, buildingBase, terrain } from '../terrain'
 import { SCENE_MODE } from '../sceneMode'
 import * as THREE from 'three'
-import { centroid, contains, inset, type Building, type XZ } from '../buildings/kit'
+import { capGeometry, centroid, contains, inset, mergeSimple, type Building, type XZ } from '../buildings/kit'
 import { focus } from './Player'
 import { touch } from '../input'
 
@@ -71,6 +71,20 @@ export function Ground({ meta, field }: { meta: Meta; field?: XZ[] }) {
       </mesh>
     </RigidBody>
   )
+}
+
+/** 농구장: 평평하게 다진 코트 외곽선에 위성 사진을 얹은 판 (땅 격자 2m 계단 없이 외곽선 그대로) */
+export function Courts({ meta, courts }: { meta: Meta; courts: XZ[][] }) {
+  const tex = useLoader(THREE.TextureLoader, BASE + 'satellite.jpg')
+  tex.colorSpace = THREE.SRGBColorSpace
+  const geo = useMemo(() => {
+    const g = mergeSimple(courts.map((c) => capGeometry(c, 0.05).toNonIndexed()))
+    const p = g.getAttribute('position'), uv = new Float32Array(p.count * 2)
+    for (let i = 0; i < p.count; i++) uv.set([p.getX(i) / meta.sizeX + 0.5, 0.5 - p.getZ(i) / meta.sizeZ], i * 2)
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+    return drape(g)
+  }, [meta, courts])
+  return <mesh geometry={geo} receiveShadow><meshStandardMaterial map={tex} roughness={0.9} /></mesh>
 }
 
 const WALK = new Set(['footway', 'path', 'pedestrian', 'steps', 'cycleway', 'living_street'])

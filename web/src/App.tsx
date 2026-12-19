@@ -12,13 +12,14 @@ import { Physics } from '@react-three/rapier'
 import { attachInput, mode as inputMode, touch } from './input'
 import { carveCorridors, flattenToEdge, setTerrain, sinkTo } from './terrain'
 import { KMU, SCENE_MODE } from './sceneMode'
-import { PLAZAS, SINK, applyPathFixes } from './scene/manual'
+import { PLAZAS, SINK, TREE_PATCHES, applyPathFixes } from './scene/manual'
 import { Buildings } from './buildings/Buildings'
 import { MODELS } from './buildings/models'
 import type { Building } from './buildings/kit'
 import { Player } from './scene/Player'
+import { MissionMarks, PostBoards } from './scene/Marks'
 import { FreeCam } from './scene/FreeCam'
-import { BASE, Ground, Labels, Sun, Trees, type Green, type Meta, type PathData } from './scene/World'
+import { BASE, Courts, Ground, Labels, Sun, Trees, type Green, type Meta, type PathData } from './scene/World'
 import { ROAD_W, Streets, WALK_W, sinkUnderStreets, type Details } from './scene/Streets'
 import { FitTerrain, ownedPaths } from './buildings/Buildings'
 
@@ -71,7 +72,7 @@ export default function App({ places }: { places: Place[] }) {
         for (const p of pitches) flattenToEdge(p)
         sinkTo(SINK) // 모델 부지 위로 솟은 땅을 부지 아래로
       }
-      setData({ meta, buildings, paths: fixed, greens, details })
+      setData({ meta, buildings, paths: fixed, greens: [...greens, ...TREE_PATCHES], details })
     })
   }, [])
 
@@ -95,9 +96,11 @@ export default function App({ places }: { places: Place[] }) {
             <FitTerrain buildings={data.buildings} onFit={KMU ? undefined : () => carveCorridors(corridors(data.paths))} onDone={KMU ? undefined : () => sinkUnderStreets(data.paths)}>
               <Physics>
                 <Ground meta={data.meta} field={data.greens.filter((g) => g.kind === 'pitch').sort((a, b) => area(b.polygon) - area(a.polygon))[0]?.polygon} />
+                {!KMU && <Courts meta={data.meta} courts={data.details.lines.filter((l) => l.kind === 'pitch:basketball').map((l) => l.points)} />}
                 <Buildings buildings={data.buildings} />
                 {!KMU && <Streets paths={data.paths} details={data.details} buildings={data.buildings} />}
                 <Player />
+                {mode === 'walk' && <Suspense fallback={null}><MissionMarks /><PostBoards /></Suspense>}
                 <Labels buildings={KMU ? data.buildings.filter((b) => MODELS[b.id]) : data.buildings} />
               </Physics>
               <FirstFrames onReady={() => setDrawn(true)} />
