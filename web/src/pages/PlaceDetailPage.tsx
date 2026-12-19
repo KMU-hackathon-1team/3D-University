@@ -293,10 +293,10 @@ export default function PlaceDetailPage() {
             <button
               type="button"
               onClick={() => navigate(`/explore?place=${place.id}`)}
-              className="flex h-12 w-full cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-full bg-[#39D65A] font-jua text-base text-white transition duration-150 hover:bg-[#30C952] motion-safe:active:scale-[0.98] focus-visible:outline-2"
+              className="flex h-12 w-full cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-full bg-[#91F4A6] font-jua text-base text-[#245D31] transition duration-150 hover:bg-[#79EE94] motion-safe:active:scale-[0.98] focus-visible:outline-2"
             >
-              <Gamepad2 size={20} aria-hidden="true" />
-              3D 공간 들어가기
+              <Gamepad2 size={20} strokeWidth={1.8} aria-hidden="true" />
+              3D로 들어가기
             </button>
 
             <p className="mt-2 text-center text-[11px] text-[#948B84]">

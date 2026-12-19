@@ -2,6 +2,17 @@
 @import "@fontsource/jua/400.css";
 @import "@fontsource-variable/noto-sans-kr";
 
+@keyframes map-card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @theme {
   --font-jua: "Jua", sans-serif;
   --font-noto: "Noto Sans KR Variable", sans-serif;
