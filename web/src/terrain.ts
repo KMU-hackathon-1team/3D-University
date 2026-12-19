@@ -155,3 +155,65 @@ export function carveCorridors(lines: { points: [number, number][]; w: number }[
   }
   for (let c = 0; c < h0.length; c++) if (sw[c] > 0) t.heights[c] = h0[c] * (1 - mw[c]) + (sum[c] / sw[c]) * mw[c]
 }
+
+/**
+ * GLB 부지(마당·도로·계단) 윗면에 땅을 맞춤. tris: 월드 좌표 삼각형 (9개 값씩)
+ * - 덮인 격자점: 그 자리 가장 낮은 위 향한 면보다 FIT_SINK 아래 (부지가 땅 위에 뜨거나 땅이 부지를 뚫지 않게)
+ * - 덮인 곳 바로 옆 한 칸은 같은 높이 (경계 틈 없음), 그 바깥 FIT_RINGS 칸은 원래 땅으로 부드럽게
+ */
+const FIT_SINK = 0.12, FIT_RINGS = 5
+let site: Uint8Array | null = null
+/** (x, z)가 GLB 부지 위인지 (fitToSurfaces 뒤에만 의미 있음) */
+export function onSite(x: number, z: number) {
+  if (!site || !T) return false
+  const i = Math.round(x / T.cellX + T.nx / 2 + T.pad), j = Math.round(z / T.cellZ + T.nz / 2 + T.pad)
+  return i >= 0 && j >= 0 && i < W && !!site[j * W + i]
+}
+export function fitToSurfaces(tris: ArrayLike<number>) {
+  const t = T!, H = t.nz + 1 + 2 * t.pad, N = W * H, h = t.heights
+  const top = new Float32Array(N).fill(Infinity)
+  const fi = (x: number) => x / t.cellX + t.nx / 2 + t.pad, fj = (z: number) => z / t.cellZ + t.nz / 2 + t.pad
+  const put = (i: number, j: number, y: number) => { if (i >= 0 && j >= 0 && i < W && j < H) { const c = j * W + i; if (y < top[c]) top[c] = y } }
+  for (let k = 0; k + 8 < tris.length; k += 9) {
+    const ax = tris[k], ay = tris[k + 1], az = tris[k + 2], bx = tris[k + 3], by = tris[k + 4], bz = tris[k + 5], cx = tris[k + 6], cy = tris[k + 7], cz = tris[k + 8]
+    const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az
+    const ny = uz * vx - ux * vz, nl = Math.hypot(uy * vz - uz * vy, ny, ux * vy - uy * vx)
+    if (!nl || Math.abs(ny) / nl < 0.5) continue // 벽·옆면은 빼고 바닥처럼 누운 면만
+    // 격자보다 작은 삼각형도 빠지지 않게 무게중심을 가까운 격자점에
+    put(Math.round(fi((ax + bx + cx) / 3)), Math.round(fj((az + bz + cz) / 3)), (ay + by + cy) / 3)
+    const i0 = Math.ceil(fi(Math.min(ax, bx, cx))), i1 = Math.floor(fi(Math.max(ax, bx, cx)))
+    const j0 = Math.ceil(fj(Math.min(az, bz, cz))), j1 = Math.floor(fj(Math.max(az, bz, cz)))
+    const det = ux * vz - uz * vx
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++) {
+        const px = gridX(i) - ax, pz = gridZ(j) - az
+        const s = (px * vz - pz * vx) / det, r = (ux * pz - uz * px) / det
+        if (s >= -1e-4 && r >= -1e-4 && s + r <= 1 + 1e-4) put(i, j, ay + s * uy + r * vy)
+      }
+  }
+  // 덮인 점은 높이차(d), 바깥은 고리 단위로 이웃 평균을 퍼뜨림
+  const d = new Float32Array(N), ring = new Int8Array(N).fill(-1)
+  let front: number[] = []
+  for (let c = 0; c < N; c++) if (top[c] < Infinity) { d[c] = top[c] - FIT_SINK - h[c]; ring[c] = 0; front.push(c) }
+  for (let r = 1; r <= FIT_RINGS + 1 && front.length; r++) {
+    const next: number[] = []
+    for (const c of front) for (const n of [c - 1, c + 1, c - W, c + W]) {
+      if (n < 0 || n >= N || ring[n] !== -1 || Math.abs((n % W) - (c % W)) > 1) continue
+      ring[n] = r; next.push(n)
+    }
+    for (const n of next) {
+      let s = 0, m = 0
+      for (const q of [n - 1, n + 1, n - W, n + W]) if (q >= 0 && q < N && ring[q] === r - 1 && Math.abs((q % W) - (n % W)) <= 1) { s += d[q]; m++ }
+      d[n] = s / m
+    }
+    front = next
+  }
+  site = new Uint8Array(N)
+  for (let c = 0; c < N; c++) {
+    if (ring[c] === 0) site[c] = 1
+    if (ring[c] < 0) continue
+    const f = ring[c] <= 1 ? 1 : 1 - (ring[c] - 1) / (FIT_RINGS + 1), w = f * f * (3 - 2 * f)
+    // 덮인 곳은 원래 땅이 부지보다 낮아도 높아도 부지 아래로. 둘레는 섞기
+    h[c] += d[c] * w
+  }
+}
