@@ -8,6 +8,7 @@ import { RigidBody, TrimeshCollider } from '@react-three/rapier'
 import { buildingBase, lowestUnder } from '../terrain'
 import { MODELS, OFFSET_Y } from './models'
 import { ModelBuilding } from './ModelBuilding'
+import { KMU } from '../sceneMode'
 import { Mass, capGeometry, facadeMaterial, mergeSimple, plainMaterial, wallsGeometry, type Building, type XZ } from './kit'
 
 type CustomModule = {
@@ -33,6 +34,20 @@ class Fallback extends Component<{ b: Building; children: ReactNode }, { failed:
 }
 
 export function Buildings({ buildings }: { buildings: Building[] }) {
+  if (KMU) return <ModelsOnly buildings={buildings} />
+  return <Procedural buildings={buildings} />
+}
+
+/** kmu 모드: GLB 모델(건물+부지+도로)만, 충돌은 모델 메시 그대로 */
+function ModelsOnly({ buildings }: { buildings: Building[] }) {
+  return buildings.filter((b) => MODELS[b.id]).map((b) => (
+    <Fallback key={b.id} b={b}>
+      <Suspense fallback={null}><ModelBuilding files={MODELS[b.id]} ground={lowestUnder(b.footprint)} offsetY={OFFSET_Y[b.id]} collide /></Suspense>
+    </Fallback>
+  ))
+}
+
+function Procedural({ buildings }: { buildings: Building[] }) {
   const generic = useMemo(() => buildings.filter((b) => !custom.has(b.id) && !MODELS[b.id]), [buildings])
   // 비탈: 1층 바닥 = 외곽선 아래 가장 높은 땅 (안 묻힘), 낮은 쪽은 기단 벽을 가장 낮은 땅까지 내림 (안 뜸)
   const fpOf = (b: Building) => custom.get(b.id)?.meta?.footprint ?? b.footprint
