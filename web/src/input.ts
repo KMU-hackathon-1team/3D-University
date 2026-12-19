@@ -7,17 +7,14 @@ export const touch = matchMedia('(pointer: coarse)').matches // 휴대폰·태�
 // 주소에 ?cam=x,y,z,yaw,pitch 를 붙이면 그 자리에서 자유 카메라로 시작 (특정 지점 공유·확인용)
 export const startCam = new URLSearchParams(location.search).get('cam')?.split(',').map(Number) ?? null
 export const mode = { current: (startCam ? 'free' : 'walk') as 'walk' | 'free' }
+export const fly = { on: false } // F: 캐릭터가 날아다님 (Space/E 위, Q 아래)
 if (startCam) { free.yaw = startCam[3] ?? 0; free.pitch = startCam[4] ?? -0.3 }
 
-export function attachInput(canvas: HTMLElement, onToggle: (m: 'walk' | 'free') => void) {
+export function attachInput(canvas: HTMLElement) {
   const down = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement).closest?.('input, textarea')) return // 글 쓰는 중엔 캐릭터 조작 안 함
     keys[e.code] = true
-    if (e.code === 'KeyF' && !e.repeat) {
-      mode.current = mode.current === 'walk' ? 'free' : 'walk'
-      if (mode.current === 'free') { free.yaw = look.yaw; free.pitch = -look.pitch }
-      onToggle(mode.current)
-    }
+    if (e.code === 'KeyF' && !e.repeat) fly.on = !fly.on
     if (e.code === 'Space' || e.code === 'Tab') e.preventDefault()
   }
   const up = (e: KeyboardEvent) => { keys[e.code] = false }
