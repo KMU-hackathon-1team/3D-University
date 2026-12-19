@@ -1,7 +1,7 @@
 import GameOverlay from './components/game/GameOverlay'
 import type { Place } from './types/place'
 import { Suspense, useEffect, useRef, useState } from 'react'
-import { Canvas, useThree } from '@react-three/fiber'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Environment, Sky, useProgress } from '@react-three/drei'
 import { useNavigate } from 'react-router-dom'
 import { X } from 'lucide-react'
@@ -35,13 +35,26 @@ function Input({ onMode }: { onMode: (m: 'walk' | 'free') => void }) {
   return null
 }
 
+/** 같은 Suspense 안의 모델·텍스처가 다 풀리고 몇 프레임 그린 뒤 알림 (셰이더 컴파일 끊김을 가림막 뒤에서) */
+function FirstFrames({ onReady }: { onReady: () => void }) {
+  const n = useRef(0)
+  useFrame(() => { if (++n.current === 3) onReady() })
+  return null
+}
+
 export default function App({ places }: { places: Place[] }) {
   const [data, setData] = useState<Data | null>(null)
   const [mode, setMode] = useState<'walk' | 'free'>(inputMode.current)
   const navigate = useNavigate()
   const capture = useRef<() => string>(() => '')
   const { active, progress } = useProgress() // GLB·텍스처 로딩
-  const loading = !data || active || progress < 100
+  const [drawn, setDrawn] = useState(false)
+  const [done, setDone] = useState(false)
+  // 한 번 다 불러오면 끝: 로더가 파일을 차례로 더 받으며 active가 잠깐 꺼졌다 켜져도 다시 덮지 않음
+  useEffect(() => { if (drawn && !active) setDone(true) }, [drawn, active])
+  // 받을 파일 수가 늘면 progress가 뒤로 가므로 가장 높았던 값만 보여 줌 (끝나기 전엔 99%까지)
+  const shown = useRef(0)
+  shown.current = done ? 100 : Math.min(99, Math.max(shown.current, data ? progress : 0))
   useEffect(() => {
     const get = (f: string) => fetch(BASE + f).then((r) => r.json())
     Promise.all([get('meta.json'), get('buildings.json'), get('paths.json'), get('greens.json'), get('details.json'), // terrain-kmu.json이 있으면 그 지형, 없으면 AWS 지형
@@ -87,12 +100,13 @@ export default function App({ places }: { places: Place[] }) {
                 <Player />
                 <Labels buildings={KMU ? data.buildings.filter((b) => MODELS[b.id]) : data.buildings} />
               </Physics>
+              <FirstFrames onReady={() => setDrawn(true)} />
               {!KMU && <Trees greens={data.greens} buildings={data.buildings} paths={data.paths} meta={data.meta} />}
             </FitTerrain>
           )}
         </Suspense>
         <FreeCam />
-        {SHOT && data && <Snapshots buildings={data.buildings} ready={!loading} />}
+        {SHOT && data && <Snapshots buildings={data.buildings} ready={done} />}
       </Canvas>
       <div className="hud">
         <b>3D 국민대학교</b> · <span className="mode">{mode === 'walk' ? '걷기 모드' : '자유 카메라'}</span><span className="keys"> (F로 전환)</span>
@@ -112,9 +126,9 @@ export default function App({ places }: { places: Place[] }) {
       >
         <X size={20} aria-hidden="true" />
       </button>
-      {mode === 'walk' && <TouchControls />}
-      {!SHOT && !loading && mode === 'walk' && <GameOverlay places={places} capture={() => capture.current()} />}
-      {loading && <Loading progress={data ? progress : 0} />}
+      {mode === 'walk' && done && <TouchControls />}
+      {!SHOT && done && mode === 'walk' && <GameOverlay places={places} capture={() => capture.current()} />}
+      {!done && <Loading progress={shown.current} />}
     </div>
   )
 }
