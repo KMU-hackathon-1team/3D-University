@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import App from "../App";
 import MainLayout from "../layouts/MainLayout";
 import OnboardingPage from "../pages/OnboardingPage";
+import BoardPage from "../pages/BoardPage";
 import type { OnboardingProfile } from "../types/user";
 
 export default function AppRouter() {
@@ -25,7 +26,6 @@ export default function AppRouter() {
         element={<OnboardingPage onStart={handleStart} />}
       />
 
-      {/* 3D 자유 탐색 전체 화면: 웹 UI 경로(/, /board, /mypage …)와 겹치지 않게 따로 둔다 */}
       <Route path="/explore" element={<App />} />
 
       <Route
@@ -33,12 +33,8 @@ export default function AppRouter() {
           isOnboarded ? <MainLayout /> : <Navigate to="/onboarding" replace />
         }
       >
-        {/* 메인 화면은 아직 없음: 3D 공간은 /explore 에만 둔다 */}
         <Route index element={null} />
-        <Route
-          path="/board"
-          element={<div className="p-6 font-jua text-xl">게시판</div>}
-        />
+        <Route path="/board" element={<BoardPage />} />
         <Route
           path="/mypage"
           element={<div className="p-6 font-jua text-xl">내 정보</div>}
