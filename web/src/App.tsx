@@ -3,9 +3,9 @@ import { Canvas, useThree } from '@react-three/fiber'
 import { Environment, Sky } from '@react-three/drei'
 import { Physics } from '@react-three/rapier'
 import { attachInput, mode as inputMode } from './input'
-import { carveCorridors, flattenToEdge, setTerrain } from './terrain'
+import { carveCorridors, flattenToEdge, setTerrain, sinkTo } from './terrain'
 import { KMU } from './sceneMode'
-import { PLAZAS, applyPathFixes } from './scene/manual'
+import { PLAZAS, SINK, applyPathFixes } from './scene/manual'
 import { Buildings } from './buildings/Buildings'
 import { MODELS } from './buildings/models'
 import type { Building } from './buildings/kit'
@@ -40,6 +40,7 @@ export default function App() {
         carveCorridors(fixed.filter((p) => !ownedPaths.has(p.id) && (ROAD_W[p.kind] || WALK_W[p.kind])).map((p) => ({ points: p.points, w: ROAD_W[p.kind] ?? WALK_W[p.kind] })))
         // 운동장·코트: 길을 맞춘 뒤, 둘레 높이로 완전 평지
         for (const p of pitches) flattenToEdge(p)
+        sinkTo(SINK) // 모델 부지 위로 솟은 땅을 부지 아래로
       }
       setData({ meta, buildings, paths: fixed, greens, details })
     })
