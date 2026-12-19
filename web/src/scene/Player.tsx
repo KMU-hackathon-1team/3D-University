@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from '@react-three/rapier'
 import * as THREE from 'three'
-import { keys, look, mode } from '../input'
+import { keys, look, mode, stick } from '../input'
 import { spotFromUrl } from '../constants/spots'
 
 const HOME = { x: 115, z: 35 } // 본부관 앞
@@ -60,8 +60,8 @@ export function Player() {
     const dt = Math.min(dtRaw, 0.05)
     const walking = mode.current === 'walk'
     const speed = keys.ShiftLeft || keys.ShiftRight ? 14 : 6
-    const f = walking ? (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) : 0
-    const s = walking ? (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) : 0
+    const f = walking ? (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + stick.y : 0
+    const s = walking ? (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + stick.x : 0
     // 카메라가 보는 방향 기준으로 이동
     fwd.set(-Math.sin(look.yaw), 0, -Math.cos(look.yaw))
     right.set(-fwd.z, 0, fwd.x)
