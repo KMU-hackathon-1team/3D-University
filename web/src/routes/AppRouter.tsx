@@ -4,6 +4,7 @@ import App from "../App";
 import MainLayout from "../layouts/MainLayout";
 import OnboardingPage from "../pages/OnboardingPage";
 import BoardPage from "../pages/BoardPage";
+import MapPage from "../pages/MapPage";
 import type { OnboardingProfile } from "../types/user";
 
 export default function AppRouter() {
@@ -33,7 +34,7 @@ export default function AppRouter() {
           isOnboarded ? <MainLayout /> : <Navigate to="/onboarding" replace />
         }
       >
-        <Route index element={null} />
+        <Route index element={<MapPage />} />
         <Route path="/board" element={<BoardPage />} />
         <Route
           path="/mypage"
