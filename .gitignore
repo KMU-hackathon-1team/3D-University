@@ -5,5 +5,3 @@ dist/
 .env*
 !.env.example
 
-# 국토지리정보원 기반 지형 높이: 저장소에 올리지 않음 (scripts/import-kmu-terrain.mjs 로 이 PC에서 생성)
-web/public/data/terrain-kmu.json

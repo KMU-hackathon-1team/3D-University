@@ -45,7 +45,7 @@ api/                      (예정) 백엔드
 
 - 건물/길: © OpenStreetMap contributors (ODbL)
 - 위성사진: Imagery © Esri (World Imagery)
-- 지형 고도: AWS Terrain Tiles (Mapzen, SRTM 등). 이 PC에 `web/public/data/terrain-kmu.json`(`scripts/import-kmu-terrain.mjs`로 생성, 저장소엔 없음)이 있으면 그 지형을 씀
+- 지형 고도: AWS Terrain Tiles (Mapzen, SRTM 등). `web/public/data/terrain-kmu.json`(`scripts/import-kmu-terrain.mjs`로 생성, Source: kmu-campus-map)이 있으면 그 지형을 우선 씀
 - 건물 모델 19동 (`web/public/models/`): Source: kmu-campus-map
 - 하늘 HDRI kloofendal_48d_partly_cloudy_puresky, 잔디 텍스처 leafy_grass: Poly Haven (CC0)
 

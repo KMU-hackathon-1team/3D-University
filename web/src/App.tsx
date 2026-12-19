@@ -25,7 +25,7 @@ export default function App() {
   const [mode, setMode] = useState<'walk' | 'free'>(inputMode.current)
   useEffect(() => {
     const get = (f: string) => fetch(BASE + f).then((r) => r.json())
-    Promise.all([get('meta.json'), get('buildings.json'), get('paths.json'), get('greens.json'), get('details.json'), // 이 PC에 terrain-kmu.json(저장소엔 없음)이 있으면 그 지형, 없으면 AWS 지형
+    Promise.all([get('meta.json'), get('buildings.json'), get('paths.json'), get('greens.json'), get('details.json'), // terrain-kmu.json이 있으면 그 지형, 없으면 AWS 지형
       fetch(BASE + 'terrain-kmu.json').then((r) => r.json()).catch(() => get('terrain.json'))]).then(([meta, buildings, paths, greens, details, terrain]) => {
       // 다른 요소들이 heightAt을 쓰기 전에. 운동장·코트는 평평하게
       const pitches = details.lines.filter((l: { kind: string }) => l.kind.startsWith('pitch')).map((l: { points: [number, number][] }) => l.points)
