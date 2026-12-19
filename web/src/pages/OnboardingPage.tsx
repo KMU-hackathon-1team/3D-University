@@ -49,7 +49,7 @@ export default function OnboardingPage({ onStart }: Props) {
         </h1>
 
         <p className="mt-2 text-[13px] leading-relaxed text-[#9A928B]">
-          미션을 깨면 옷과 소품을 얻어 꾸밀 수 있어요
+          함께 캠퍼스를 걷고 오늘의 미션을 깨 봐요
         </p>
 
         <div className="relative mt-4 h-[216px] shrink-0 overflow-hidden rounded-[28px] bg-[#E9E9E9]">
