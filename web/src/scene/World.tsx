@@ -2,7 +2,8 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame, useLoader } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
-import { CuboidCollider, RigidBody } from '@react-three/rapier'
+import { RigidBody, TrimeshCollider } from '@react-three/rapier'
+import { gridX, gridZ, heightAt, buildingBase, terrain } from '../terrain'
 import * as THREE from 'three'
 import { centroid, contains, type Building, type XZ } from '../buildings/kit'
 import { focus } from './Player'
@@ -12,20 +13,43 @@ export type Meta = { sizeX: number; sizeZ: number }
 export type PathData = { id: number; kind: string; points: XZ[] }
 export type Green = { id: string; kind: string; polygon: XZ[] }
 
+/** 지형: terrain.json 격자로 만든 땅. bbox 안쪽 칸은 위성사진, 바깥 여유 칸은 초록 */
 export function Ground({ meta }: { meta: Meta }) {
   const tex = useLoader(THREE.TextureLoader, BASE + 'satellite.jpg')
   tex.colorSpace = THREE.SRGBColorSpace
   tex.anisotropy = 8
+  const { geo, v, idx } = useMemo(() => {
+    const t = terrain()
+    const W = t.nx + 1 + 2 * t.pad, H = t.nz + 1 + 2 * t.pad
+    const pos = new Float32Array(W * H * 3), uv = new Float32Array(W * H * 2)
+    for (let j = 0; j < H; j++)
+      for (let i = 0; i < W; i++) {
+        const k = j * W + i, x = gridX(i), z = gridZ(j)
+        pos.set([x, t.heights[k], z], k * 3)
+        uv.set([x / meta.sizeX + 0.5, 0.5 - z / meta.sizeZ], k * 2)
+      }
+    const inner: number[] = [], outer: number[] = []
+    for (let j = 0; j < H - 1; j++)
+      for (let i = 0; i < W - 1; i++) {
+        const a = j * W + i, b = a + 1, c = a + W, d = c + 1
+        const inside = i >= t.pad && i < t.pad + t.nx && j >= t.pad && j < t.pad + t.nz
+        ;(inside ? inner : outer).push(a, c, b, b, c, d)
+      }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+    g.setIndex([...inner, ...outer])
+    g.addGroup(0, inner.length, 0)
+    g.addGroup(inner.length, outer.length, 1)
+    g.computeVertexNormals()
+    return { geo: g, v: pos, idx: new Uint32Array([...inner, ...outer]) }
+  }, [meta])
   return (
     <RigidBody type="fixed" colliders={false}>
-      <CuboidCollider args={[meta.sizeX / 2 + 200, 1, meta.sizeZ / 2 + 200]} position={[0, -1, 0]} />
-      <mesh rotation-x={-Math.PI / 2} receiveShadow>
-        <planeGeometry args={[meta.sizeX, meta.sizeZ]} />
-        <meshStandardMaterial map={tex} roughness={1} />
-      </mesh>
-      <mesh rotation-x={-Math.PI / 2} position-y={-0.05} receiveShadow>
-        <planeGeometry args={[meta.sizeX + 400, meta.sizeZ + 400]} />
-        <meshStandardMaterial color="#6b8f5a" />
+      <TrimeshCollider args={[v, idx]} />
+      <mesh geometry={geo} receiveShadow>
+        <meshStandardMaterial attach="material-0" map={tex} roughness={1} />
+        <meshStandardMaterial attach="material-1" color="#6b8f5a" roughness={1} />
       </mesh>
     </RigidBody>
   )
@@ -64,7 +88,7 @@ export function Trees({ greens, buildings, paths, meta }: { greens: Green[]; bui
           if (buildings.some((b) => contains(b.footprint, px, pz))) continue
           if (nearRoad(px, pz)) continue
           const s = 0.7 + rnd() * 0.7
-          out.push(new THREE.Matrix4().compose(new THREE.Vector3(px, 0, pz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 6.28), new THREE.Vector3(s, s * (0.8 + rnd() * 0.5), s)))
+          out.push(new THREE.Matrix4().compose(new THREE.Vector3(px, heightAt(px, pz) - 0.3, pz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 6.28), new THREE.Vector3(s, s * (0.8 + rnd() * 0.5), s)))
           if (out.length > 6000) return out // shortcut: 개수 상한, 성능 문제면 낮추기
         }
     }
@@ -102,8 +126,8 @@ export function Sun() {
   useFrame(() => {
     const l = light.current
     if (!l) return
-    l.position.set(focus.x, 0, focus.z).add(offset)
-    l.target.position.set(focus.x, 0, focus.z)
+    l.position.set(focus.x, focus.y, focus.z).add(offset)
+    l.target.position.set(focus.x, focus.y, focus.z)
     l.target.updateMatrixWorld()
   })
   return (
@@ -130,7 +154,7 @@ export function Labels({ buildings }: { buildings: Building[] }) {
   const named = useMemo(
     () => buildings.filter((b) => b.name).map((b) => {
       const [cx, cz] = centroid(b.footprint)
-      return { id: b.id, name: b.name!, pos: new THREE.Vector3(cx, b.height + 6, cz) }
+      return { id: b.id, name: b.name!, pos: new THREE.Vector3(cx, buildingBase(b.footprint) + b.height + 6, cz) }
     }),
     [buildings],
   )

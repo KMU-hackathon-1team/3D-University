@@ -1,10 +1,11 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
+import { heightAt } from '../terrain'
 import { useFrame, useThree } from '@react-three/fiber'
 import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from '@react-three/rapier'
 import * as THREE from 'three'
 import { keys, look, mode } from '../input'
 
-export const SPAWN = { x: 115, y: 3, z: 35 } // 본부관 앞
+export const SPAWN = { x: 115, y: 3, z: 35 } // 본부관 앞 (y는 땅 높이를 읽은 뒤 정함)
 /** 플레이어(걷기 모드) 또는 자유 카메라 위치. 라벨 거리·그림자 중심에 씀 */
 export const focus = new THREE.Vector3(SPAWN.x, 0, SPAWN.z)
 
@@ -17,6 +18,7 @@ export function Player() {
   const vy = useRef(0)
   const ctrl = useRef<ReturnType<typeof world.createCharacterController> | null>(null)
   // effect 안에서 생성: StrictMode의 cleanup→재실행에도 해제된 컨트롤러를 쓰지 않게
+  useMemo(() => { SPAWN.y = heightAt(SPAWN.x, SPAWN.z) + 2 }, [])
   useEffect(() => {
     const c = world.createCharacterController(0.05)
     c.enableAutostep(0.5, 0.3, true)
@@ -46,7 +48,7 @@ export function Player() {
     const m = controller.computedMovement()
     const p = rb.translation()
     let next = { x: p.x + m.x, y: p.y + m.y, z: p.z + m.z }
-    if (next.y < -30) next = { ...SPAWN } // 떨어지면 리스폰
+    if (next.y < heightAt(next.x, next.z) - 10) next = { ...SPAWN } // 떨어지면 리스폰
     rb.setNextKinematicTranslation(next)
     if (!walking) return
 

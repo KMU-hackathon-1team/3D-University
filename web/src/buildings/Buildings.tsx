@@ -5,15 +5,18 @@
 import { Component, useMemo, type FC, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { RigidBody, TrimeshCollider } from '@react-three/rapier'
+import { buildingBase, lowestUnder } from '../terrain'
 import { Mass, capGeometry, facadeMaterial, mergeSimple, plainMaterial, wallsGeometry, type Building, type XZ } from './kit'
 
 type CustomModule = {
   default: FC<{ b: Building }>
   // height: 충돌 높이, footprint: OSM 외곽선이 틀렸을 때 대신 쓸 외곽선, extra: OSM에 없는 부속 건물(충돌용)
-  meta?: { height?: number; footprint?: XZ[]; extra?: { footprint: XZ[]; height: number }[] }
+  // collider: 충돌 범위를 직접 정함 (필로티처럼 아래가 뚫린 건물), ownsPaths: 이 파일이 직접 그리는 OSM 길 id (Streets는 건너뜀)
+  meta?: { height?: number; footprint?: XZ[]; extra?: { footprint: XZ[]; height: number }[]; collider?: (b: Building) => { bottom: number; height: number }; ownsPaths?: number[] }
 }
 const modules = import.meta.glob<CustomModule>('./custom/*.tsx', { eager: true })
 const custom = new Map<string, CustomModule>()
+export const ownedPaths = new Set(Object.values(modules).flatMap((m) => m.meta?.ownsPaths ?? []))
 for (const [file, mod] of Object.entries(modules)) {
   const m = file.match(/custom\/(way|relation)-(\d+)/)
   if (m) custom.set(`${m[1]}/${m[2]}`, mod)
@@ -29,27 +32,49 @@ class Fallback extends Component<{ b: Building; children: ReactNode }, { failed:
 
 export function Buildings({ buildings }: { buildings: Building[] }) {
   const generic = useMemo(() => buildings.filter((b) => !custom.has(b.id)), [buildings])
+  // 비탈: 1층 바닥 = 외곽선 아래 가장 높은 땅 (안 묻힘), 낮은 쪽은 기단 벽을 가장 낮은 땅까지 내림 (안 뜸)
+  const fpOf = (b: Building) => custom.get(b.id)?.meta?.footprint ?? b.footprint
+  const base = useMemo(() => new Map(buildings.map((b) => [b.id, buildingBase(fpOf(b))])), [buildings])
+  const plinth = useMemo(() => {
+    // 필로티처럼 충돌 범위를 직접 정한 건물은 아래가 뚫려 있어야 하므로 기단 없음
+    const parts = buildings.filter((b) => !custom.get(b.id)?.meta?.collider).flatMap((b) => {
+      const fp = fpOf(b), y = base.get(b.id)!, drop = y - lowestUnder(fp)
+      return drop > 0.05 ? [wallsGeometry(fp, -drop - 0.5, 0).translate(0, y, 0)] : []
+    })
+    if (!parts.length) return null
+    const m = mergeSimple(parts)
+    parts.forEach((g) => g.dispose())
+    return m
+  }, [buildings, base])
   const geo = useMemo(() => {
-    const walls = generic.map((b) => wallsGeometry(b.footprint, 0, b.height))
-    const caps = generic.map((b) => ({ geo: capGeometry(b.footprint, b.height), color: b.roofColor ?? '#9a968e' }))
-    const pars = generic.map((b) => wallsGeometry(b.footprint, b.height, b.height + 1))
+    const up = (g: THREE.BufferGeometry, b: Building) => g.translate(0, base.get(b.id)!, 0)
+    const walls = generic.map((b) => up(wallsGeometry(b.footprint, 0, b.height), b))
+    const caps = generic.map((b) => ({ geo: up(capGeometry(b.footprint, b.height), b), color: b.roofColor ?? '#9a968e' }))
+    const pars = generic.map((b) => up(wallsGeometry(b.footprint, b.height, b.height + 1), b))
     const out = { walls: mergeSimple(walls), caps, pars: mergeSimple(pars) }
     ;[...walls, ...pars].forEach((g) => g.dispose())
     return out
-  }, [generic])
+  }, [generic, base])
 
   const collider = useMemo(() => {
     const parts = buildings.flatMap((b) => {
       const meta = custom.get(b.id)?.meta
-      const solids = [{ footprint: meta?.footprint ?? b.footprint, height: meta?.height ?? b.height }, ...(meta?.extra ?? [])]
-      return solids.flatMap((s) => [wallsGeometry(s.footprint, 0, s.height), capGeometry(s.footprint, s.height)])
+      const own = meta?.collider?.(b)
+      const drop = own ? 0 : base.get(b.id)! - lowestUnder(meta?.footprint ?? b.footprint) + 0.5
+      const solids = [{ footprint: meta?.footprint ?? b.footprint, bottom: own?.bottom ?? 0, height: own?.height ?? meta?.height ?? b.height }, ...(meta?.extra ?? []).map((e) => ({ ...e, bottom: 0 }))]
+      const y = base.get(b.id)!
+      return solids.flatMap((s) => [
+        wallsGeometry(s.footprint, s.bottom > 0 ? s.bottom : -drop, s.height).translate(0, y, 0),
+        capGeometry(s.footprint, s.height).translate(0, y, 0),
+        ...(s.bottom > 0 ? [capGeometry(s.footprint, s.bottom).translate(0, y, 0)] : []),
+      ])
     })
     const m = mergeSimple(parts)
     parts.forEach((g) => g.dispose())
     const v = m.getAttribute('position').array as Float32Array
     const idx = new Uint32Array(v.length / 3).map((_, i) => i)
     return { v, idx }
-  }, [buildings])
+  }, [buildings, base])
 
   return (
     <>
@@ -63,9 +88,10 @@ export function Buildings({ buildings }: { buildings: Building[] }) {
           <mesh geometry={geo.pars} material={plainMaterial('#e6e1d6', { side: THREE.DoubleSide })} castShadow />
         </group>
       )}
+      {plinth && <mesh geometry={plinth} material={facadeMaterial({ wall: '#c7c1b4', glass: '#4b5f72', frame: '#b5afa2', ratio: 0.45 })} castShadow receiveShadow />}
       {buildings.map((b) => {
         const C = custom.get(b.id)?.default
-        return C ? <Fallback key={b.id} b={b}><C b={b} /></Fallback> : null
+        return C ? <group key={b.id} position-y={base.get(b.id)}><Fallback b={b}><C b={b} /></Fallback></group> : null
       })}
     </>
   )
