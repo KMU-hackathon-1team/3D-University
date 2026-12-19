@@ -40,6 +40,12 @@ body,
   white-space: nowrap;
   pointer-events: none;
 }
+/* 터치 화면에선 키보드 안내 숨김 (조이스틱·점프·화면 끌기로 조작) */
+@media (pointer: coarse) {
+  .hud .keys {
+    display: none;
+  }
+}
 .hud .mode {
   color: #ffd65c;
 }
