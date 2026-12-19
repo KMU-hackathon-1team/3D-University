@@ -14,7 +14,7 @@ const faceEdge = (fp: XZ[], dx: number, dz: number) => {
   return best
 }
 
-// 북악관: 북서쪽은 낮은 저층부(옥상정원), 남동쪽은 56m 고층 슬래브
+// 북악관: 북서쪽 저층부(옥상정원), 남동쪽 약 15층 흰색 고층 슬래브 + 갈색 상층부
 export default function Bugakgwan({ b }: { b: Building }) {
   const f = b.footprint
   const { low, tall, mid } = useMemo(() => {
@@ -30,19 +30,17 @@ export default function Bugakgwan({ b }: { b: Building }) {
       mid: [ne2, sw2, p5, p6, p8, p9, p11] as XZ[],
     }
   }, [f])
-  const fac = { wall: '#e9e6df', glass: '#5a6d80', frame: '#d4d0c6', winW: 3, ratio: 0.6, band: 0.55 }
+  const fac = { wall: '#f0eee8', glass: '#4f6479', frame: '#d9d5cb', winW: 3, ratio: 0.8, band: 0.5, style: 'strip' as const, slab: '#cfcabd', floorH: 3.6 }
   const lowFace = faceEdge(low, -0.7, 0.7)
   return (
     <group>
-      <Mass footprint={low} top={14.4} facade={{ ...fac, wall: '#cfcabd', ratio: 0.5 }} roof="#6f7f5e" parapet={1} />
+      <Mass footprint={low} top={14.4} facade={{ ...fac, wall: '#d6d1c4', style: 'punched', ratio: 0.5 }} roof="#5f7a52" parapet={1} />
       <Mass footprint={tall} top={46.8} facade={fac} roof="#9a968e" parapet={1} />
-      <Mass footprint={mid} bottom={46.8} top={54} facade={{ ...fac, wall: '#8a6f5c', ratio: 0.35 }} roof="#8d8a84" parapet={1} />
+      <Mass footprint={mid} bottom={46.8} top={54} facade={{ ...fac, wall: '#7d6453', frame: '#6a5446', style: 'punched', ratio: 0.35 }} roof="#8d8a84" parapet={1} />
       <Entrance footprint={low} edgeIndex={lowFace} width={8} height={4} />
       <Entrance footprint={tall} edgeIndex={faceEdge(tall, 0.7, 0.7)} width={6} height={3.6} at={0.35} />
-      {/* 저층부 옥상 설비 */}
       <Box position={[60, 15.4, -88]} size={[4, 2.4, 3]} color="#aeb1b5" />
       <Box position={[64, 15.4, -92]} size={[3, 2, 3]} color="#9fa2a6" />
-      {/* 고층부 옥상 */}
       <Box position={[96, 55.5, -62]} size={[5, 3, 4]} color="#b8b5ad" />
       <Box position={[102, 55.2, -66]} size={[3, 2.4, 3]} color="#9fa2a6" />
       <Box position={[91, 55.2, -70]} size={[3, 2.4, 2]} color="#aeb1b5" />

@@ -8,11 +8,12 @@ const LOBBY = R(367, 214, 395, 229) // 동쪽 윙 유리 아트리움
 
 export default function VaccineCenter({ b }: { b: Building }) {
   const e = edgesByLength(b.footprint)
+  const roof = b.roofColor ?? '#8c9094'
   return (
     <group>
-      <Mass footprint={b.footprint} top={18} facade={{ wall: '#d6dadc', frame: '#aeb6ba', glass: '#3f6078', winW: 3, ratio: 0.8, band: 0.62 }} roof="#8c9094" />
-      <Mass footprint={TOWER} bottom={18} top={21.6} facade={{ wall: '#c9cfd2', glass: '#3f6078', ratio: 0.8, band: 0.62 }} roof="#868a8e" />
-      <Mass footprint={LOBBY} bottom={18} top={20.6} facade={{ wall: '#bcc6cc', glass: '#6f8fa6', ratio: 0.9, band: 0.8 }} roof="#7c8084" parapet={0.4} />
+      <Mass footprint={b.footprint} top={18} facade={{ style: 'curtain', glass: '#3d6a62', frame: '#9aa4a6', floorH: 3.6, winW: 3 }} roof={roof} />
+      <Mass footprint={TOWER} bottom={18} top={21.6} facade={{ style: 'curtain', glass: '#3d6a62', frame: '#9aa4a6' }} roof={roof} />
+      <Mass footprint={LOBBY} bottom={18} top={20.6} facade={{ style: 'curtain', glass: '#6f8fa6', frame: '#b0b8bc', floorH: 2.6 }} roof="#7c8084" parapet={0.4} />
       <Box position={[356, 23.4, 270]} size={[6, 3, 5]} color="#bdc2c5" />
       <Box position={[356, 23, 244]} size={[7, 2.4, 5]} color="#9c9ea0" />
       <Box position={[356, 23, 258]} size={[4, 2.4, 4]} color="#a8aaac" />

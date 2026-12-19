@@ -20,17 +20,17 @@ class Fallback extends Component<{ b: Building; children: ReactNode }, { failed:
   state = { failed: false }
   static getDerivedStateFromError() { return { failed: true } }
   componentDidCatch(e: unknown) { console.error(`건물 ${this.props.b.name ?? this.props.b.id} 모델 오류, 기본 모양으로 대체`, e) }
-  render() { return this.state.failed ? <Mass footprint={this.props.b.footprint} top={this.props.b.height} /> : this.props.children }
+  render() { return this.state.failed ? <Mass footprint={this.props.b.footprint} top={this.props.b.height} roof={this.props.b.roofColor} /> : this.props.children }
 }
 
 export function Buildings({ buildings }: { buildings: Building[] }) {
   const generic = useMemo(() => buildings.filter((b) => !custom.has(b.id)), [buildings])
   const geo = useMemo(() => {
     const walls = generic.map((b) => wallsGeometry(b.footprint, 0, b.height))
-    const caps = generic.map((b) => capGeometry(b.footprint, b.height))
+    const caps = generic.map((b) => ({ geo: capGeometry(b.footprint, b.height), color: b.roofColor ?? '#9a968e' }))
     const pars = generic.map((b) => wallsGeometry(b.footprint, b.height, b.height + 1))
-    const out = { walls: mergeSimple(walls), caps: mergeSimple(caps), pars: mergeSimple(pars) }
-    ;[...walls, ...caps, ...pars].forEach((g) => g.dispose())
+    const out = { walls: mergeSimple(walls), caps, pars: mergeSimple(pars) }
+    ;[...walls, ...pars].forEach((g) => g.dispose())
     return out
   }, [generic])
 
@@ -54,7 +54,7 @@ export function Buildings({ buildings }: { buildings: Building[] }) {
       {generic.length > 0 && (
         <group>
           <mesh geometry={geo.walls} material={facadeMaterial()} castShadow receiveShadow />
-          <mesh geometry={geo.caps} material={plainMaterial('#9a968e')} receiveShadow />
+          {geo.caps.map((c, i) => <mesh key={i} geometry={c.geo} material={plainMaterial(c.color)} receiveShadow />)}
           <mesh geometry={geo.pars} material={plainMaterial('#e6e1d6', { side: THREE.DoubleSide })} castShadow />
         </group>
       )}

@@ -1,18 +1,16 @@
-import { Mass, SlopedRoof, Box, Entrance, edgesByLength, centroid, type Building } from '../kit'
+import { Mass, Box, Entrance, edgesByLength, edge, type Building } from '../kit'
 
-export const meta = { height: 10 }
+export const meta = { height: 8 }
 
-// 영빈관: 2층 벽돌톤 건물 + 모임지붕 + 굴뚝
+// 영빈관: 연한 스투코 2층 + 흰 처마가 있는 회색 평지붕 (spec: specs/way-672438756.md)
 export default function Yeongbingwan({ b }: { b: Building }) {
   const fp = b.footprint
-  const order = edgesByLength(fp)
-  const [cx, cz] = centroid(fp)
+  const e = edge(fp, edgesByLength(fp)[0])
   return (
     <group>
-      <Mass footprint={fp} top={7} facade={{ wall: '#c9b9a3', glass: '#44586b', frame: '#efe8da', floorH: 3.5, winW: 2.8, ratio: 0.45, band: 0.5 }} roof="#7a4b3a" parapet={0} />
-      <SlopedRoof footprint={fp} base={7} rise={3} insetBy={5.5} color="#6e4a3c" />
-      <Box position={[cx + 3, 10.6, cz]} size={[1, 2.2, 1]} color="#8a6a58" />
-      <Entrance footprint={fp} edgeIndex={order[0]} width={4} height={3} color="#a9a396" />
+      <Mass footprint={fp} top={8} facade={{ wall: '#d8d2c4', glass: '#44586b', frame: '#f2eee4', floorH: 4, winW: 3, ratio: 0.5, band: 0.5, slab: '#f2eee4' }} roof={b.roofColor ?? '#b9b8b2'} parapet={0.5} />
+      <Box position={[e.mid[0] + e.outward[0] * 0.4, 8.2, e.mid[1] + e.outward[1] * 0.4]} size={[e.length, 0.4, 1.2]} rotationY={e.rotationY} color="#f2f0ea" />
+      <Entrance footprint={fp} edgeIndex={edgesByLength(fp)[0]} width={4} height={3} color="#a9a396" />
     </group>
   )
 }
