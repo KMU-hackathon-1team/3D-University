@@ -54,8 +54,8 @@ export function Ground({ meta }: { meta: Meta }) {
     <RigidBody type="fixed" colliders={false}>
       <TrimeshCollider args={[v, idx]} />
       <mesh geometry={geo} receiveShadow>
-        {/* 캠퍼스 안은 위성 사진(운동장 등이 보이게), 바깥은 잔디. kmu 모드는 전부 잔디 */}
-        <meshStandardMaterial attach="material-0" map={SCENE_MODE === 'kmu' ? grass : tex} roughness={1} />
+        {/* 전부 잔디 (모델 부지 색과 이어지게). legacy 모드만 캠퍼스 안을 위성 사진으로 */}
+        <meshStandardMaterial attach="material-0" map={SCENE_MODE === 'legacy' ? tex : grass} roughness={1} />
         <meshStandardMaterial attach="material-1" map={grass} roughness={1} />
       </mesh>
     </RigidBody>

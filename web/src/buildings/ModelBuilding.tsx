@@ -26,12 +26,7 @@ export function ModelBuilding({ files, ground, offsetY = 0, collide = false }: {
       const mat = m.material as THREE.MeshStandardMaterial
       if (mat.isMeshStandardMaterial && !mat.map && mat.metalness >= 0.99) { mat.metalness = 0; mat.roughness = 0.85 }
     })
-    group.updateMatrixWorld(true)
-    const box = boundsOf(group)
-    const c = box.getCenter(new THREE.Vector3())
-    const t = terrain()
-    const y = t.source === 'kmu-campus-map' ? offsetY - (t.sea ?? 0) : ground - box.min.y - 0.3
-    return { group, offset: new THREE.Vector3(0, y, c.z * Z_FIX), col: collide ? trimeshOf(group) : null }
+    return { group, offset: placement([group], ground, offsetY), col: collide ? trimeshOf(group) : null }
   }, [gltfs, ground, offsetY, collide])
   return (
     <group position={offset}>
@@ -39,6 +34,36 @@ export function ModelBuilding({ files, ground, offsetY = 0, collide = false }: {
       {col && col.idx.length > 0 && <RigidBody type="fixed" colliders={false}><TrimeshCollider args={[col.v, col.idx]} /></RigidBody>}
     </group>
   )
+}
+
+/** 모델을 놓을 위치 (모델 좌표 → 장면 좌표 이동량) */
+function placement(roots: THREE.Object3D[], ground: number, offsetY = 0) {
+  const box = new THREE.Box3()
+  for (const r of roots) { r.updateMatrixWorld(true); box.union(boundsOf(r)) }
+  const t = terrain()
+  const y = t.source === 'kmu-campus-map' ? offsetY - (t.sea ?? 0) : ground - box.min.y - 0.3
+  return new THREE.Vector3(0, y, box.getCenter(new THREE.Vector3()).z * Z_FIX)
+}
+
+// 땅 맞춤에서 뺄 부품: 나무·울타리·난간·가로등 (윗면이 땅이 아님)
+const NOT_GROUND = /leaves|wood|hedge|twig|tree|rail|fence|vine|brush|ginkgo|rock|lamp/
+/**
+ * 건물 모델이 놓일 자리의 부지(마당·도로·계단 GLB) 윗면 삼각형들 (장면 좌표). 건물 본체(첫 파일)·-core는 뺌.
+ * 원본 장면은 옮기지 않고 행렬만 읽음
+ */
+export function siteTriangles(scenes: THREE.Object3D[], files: string[], ground: number, offsetY?: number) {
+  const out: number[] = [], p = new THREE.Vector3()
+  const off = placement(scenes, ground, offsetY)
+  scenes.forEach((s, k) => {
+    if (k === 0 || files[k].includes('-core')) return
+    s.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh || NOT_GROUND.test(m.name)) return
+      const pos = m.geometry.getAttribute('position'), ix = m.geometry.getIndex(), n = ix ? ix.count : pos.count
+      for (let i = 0; i < n; i++) { p.fromBufferAttribute(pos, ix ? ix.getX(i) : i).applyMatrix4(m.matrixWorld).add(off); out.push(p.x, p.y, p.z) }
+    })
+  })
+  return out
 }
 
 const YEW = new THREE.MeshStandardMaterial({ color: '#2f5b34', roughness: 0.9 })
