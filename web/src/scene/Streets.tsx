@@ -14,11 +14,11 @@ export type Details = {
   lines: { id: number; kind: string; name: string | null; points: XZ[] }[]
 }
 
-const ROAD_W: Record<string, number> = {
+export const ROAD_W: Record<string, number> = {
   trunk: 14, primary: 12, secondary: 10, tertiary: 8, residential: 6, unclassified: 6, service: 4.5,
   trunk_link: 7, primary_link: 6, secondary_link: 6, tertiary_link: 5,
 }
-const WALK_W: Record<string, number> = { footway: 2.6, path: 2, pedestrian: 5, corridor: 2.6, cycleway: 2.5, living_street: 4 }
+export const WALK_W: Record<string, number> = { footway: 2.6, path: 2, pedestrian: 5, corridor: 2.6, cycleway: 2.5, living_street: 4 }
 const STEPS_W = 3
 
 // ---------- 지오메트리 도우미 ----------

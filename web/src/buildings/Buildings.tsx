@@ -34,11 +34,12 @@ class Fallback extends Component<{ b: Building; children: ReactNode }, { failed:
 }
 
 export function Buildings({ buildings }: { buildings: Building[] }) {
-  if (KMU) return <ModelsOnly buildings={buildings} />
-  return <Procedural buildings={buildings} />
+  // GLB 모델 건물(부지·도로 포함, 모델 메시 충돌) + 나머지는 절차 모델
+  const rest = useMemo(() => buildings.filter((b) => !MODELS[b.id]), [buildings])
+  return <><ModelsOnly buildings={buildings} />{!KMU && <Procedural buildings={rest} />}</>
 }
 
-/** kmu 모드: GLB 모델(건물+부지+도로)만, 충돌은 모델 메시 그대로 */
+/** GLB 모델(건물+부지+도로), 충돌은 모델 메시 그대로 */
 function ModelsOnly({ buildings }: { buildings: Building[] }) {
   return buildings.filter((b) => MODELS[b.id]).map((b) => (
     <Fallback key={b.id} b={b}>
@@ -107,11 +108,6 @@ function Procedural({ buildings }: { buildings: Building[] }) {
         </group>
       )}
       {plinth && <mesh geometry={plinth} material={facadeMaterial({ wall: '#c7c1b4', glass: '#4b5f72', frame: '#b5afa2', ratio: 0.45 })} castShadow receiveShadow />}
-      {buildings.filter((b) => MODELS[b.id]).map((b) => (
-        <Fallback key={b.id} b={b}>
-          <Suspense fallback={null}><ModelBuilding files={MODELS[b.id]} ground={base.get(b.id)!} offsetY={OFFSET_Y[b.id]} /></Suspense>
-        </Fallback>
-      ))}
       {buildings.map((b) => {
         const C = MODELS[b.id] ? undefined : custom.get(b.id)?.default
         return C ? <group key={b.id} position-y={base.get(b.id)}><Fallback b={b}><C b={b} /></Fallback></group> : null

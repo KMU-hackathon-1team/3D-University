@@ -37,7 +37,9 @@ const sample = (x, z) => {
 }
 // 원점은 같고 남북 1도 길이만 다름 (그쪽 110540m, 우리 111320m)
 const ZK = 110540 / 111320
-const ours = JSON.parse(await fs.readFile(path.join(DATA, 'terrain.json'), 'utf8'))
+const aws = JSON.parse(await fs.readFile(path.join(DATA, 'terrain.json'), 'utf8'))
+// 원본과 같은 2m 격자 (AWS 격자 4m를 반으로)
+const ours = { ...aws, nx: aws.nx * 2, nz: aws.nz * 2, pad: aws.pad * 2, cellX: aws.cellX / 2, cellZ: aws.cellZ / 2 }
 const W = ours.nx + 1 + 2 * ours.pad, H = ours.nz + 1 + 2 * ours.pad
 const h = new Float32Array(W * H)
 let min = Infinity, max = -Infinity
@@ -48,6 +50,7 @@ for (let j = 0; j < H; j++)
     if (i >= ours.pad && i <= ours.pad + ours.nx && j >= ours.pad && j <= ours.pad + ours.nz) { min = Math.min(min, v); max = Math.max(max, v) }
   }
 await fs.writeFile(path.join(DATA, 'terrain-kmu.json'), JSON.stringify({
-  ...ours, sea: +min.toFixed(3), source: 'kmu-campus-map', scale: 1, // 건물 모델이 이 높이에 맞춰져 있어서 배율 1 heights: Array.from(h, (v) => +(v - min).toFixed(2)),
+  ...ours, sea: +min.toFixed(3), source: 'kmu-campus-map', scale: 1, // 건물 모델이 이 높이에 맞춰져 있어서 배율 1
+  heights: Array.from(h, (v) => +(v - min).toFixed(2)),
 }))
 console.log({ grid: [G.cols, G.rows, G.cellSize], pads: pads.length, min, max, range: max - min })

@@ -16,7 +16,14 @@ export function ModelBuilding({ files, ground, offsetY = 0, collide = false }: {
     const group = new THREE.Group()
     // 복제: StrictMode가 useMemo를 두 번 돌려도 원본 장면을 한 그룹에서 빼앗아 가지 않게
     for (const g of gltfs) group.add(g.scene.clone(true))
-    group.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true } })
+    group.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (!m.isMesh) return
+      m.castShadow = true; m.receiveShadow = true
+      // 재질이 없는 부품은 glTF 기본값(금속 1)이라 새까맣게 보임: 금속성 끄기
+      const mat = m.material as THREE.MeshStandardMaterial
+      if (mat.isMeshStandardMaterial && !mat.map && mat.metalness >= 0.99) { mat.metalness = 0; mat.roughness = 0.85 }
+    })
     group.updateMatrixWorld(true)
     const box = boundsOf(group)
     const c = box.getCenter(new THREE.Vector3())

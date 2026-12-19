@@ -4,7 +4,7 @@ import { useFrame, useLoader, useThree } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import { RigidBody, TrimeshCollider, useRapier } from '@react-three/rapier'
 import { gridX, gridZ, heightAt, buildingBase, terrain } from '../terrain'
-import { KMU } from '../sceneMode'
+import { SCENE_MODE } from '../sceneMode'
 import * as THREE from 'three'
 import { centroid, contains, type Building, type XZ } from '../buildings/kit'
 import { focus } from './Player'
@@ -54,8 +54,8 @@ export function Ground({ meta }: { meta: Meta }) {
     <RigidBody type="fixed" colliders={false}>
       <TrimeshCollider args={[v, idx]} />
       <mesh geometry={geo} receiveShadow>
-        {/* kmu 모드는 위성 사진 대신 전부 잔디 (사진 속 길이 모델 도로와 안 맞아서) */}
-        <meshStandardMaterial attach="material-0" map={KMU ? grass : tex} roughness={1} />
+        {/* 캠퍼스 안은 위성 사진(운동장 등이 보이게), 바깥은 잔디. kmu 모드는 전부 잔디 */}
+        <meshStandardMaterial attach="material-0" map={SCENE_MODE === 'kmu' ? grass : tex} roughness={1} />
         <meshStandardMaterial attach="material-1" map={grass} roughness={1} />
       </mesh>
     </RigidBody>
