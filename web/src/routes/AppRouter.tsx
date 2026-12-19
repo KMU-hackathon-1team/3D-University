@@ -26,19 +26,14 @@ export default function AppRouter() {
         element={<OnboardingPage onStart={handleStart} />}
       />
 
+      <Route path="/explore" element={<App />} />
+
       <Route
         element={
           isOnboarded ? <MainLayout /> : <Navigate to="/onboarding" replace />
         }
       >
-        <Route
-          index
-          element={
-            <div className="relative h-full">
-              <App />
-            </div>
-          }
-        />
+        <Route index element={null} />
         <Route path="/board" element={<BoardPage />} />
         <Route
           path="/mypage"

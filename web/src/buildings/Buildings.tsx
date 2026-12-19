@@ -5,9 +5,10 @@
 import { Component, Suspense, useMemo, type FC, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { RigidBody, TrimeshCollider } from '@react-three/rapier'
-import { buildingBase, lowestUnder } from '../terrain'
+import { buildingBase, fitToSurfaces, lowestUnder, onSite, terrain } from '../terrain'
+import { useGLTF } from '@react-three/drei'
 import { MODELS, OFFSET_Y } from './models'
-import { ModelBuilding } from './ModelBuilding'
+import { ModelBuilding, siteTriangles } from './ModelBuilding'
 import { KMU } from '../sceneMode'
 import { Mass, capGeometry, facadeMaterial, mergeSimple, plainMaterial, wallsGeometry, type Building, type XZ } from './kit'
 
@@ -35,7 +36,8 @@ class Fallback extends Component<{ b: Building; children: ReactNode }, { failed:
 
 export function Buildings({ buildings }: { buildings: Building[] }) {
   // GLB 모델 건물(부지·도로 포함, 모델 메시 충돌) + 나머지는 절차 모델
-  const rest = useMemo(() => buildings.filter((b) => !MODELS[b.id]), [buildings])
+  // 모델 부지 위에 통째로 얹힌 OSM 건물은 빼서 모델과 겹쳐 떠 보이지 않게 (FitTerrain 안에서 그려져 부지 범위가 정해진 뒤)
+  const rest = useMemo(() => buildings.filter((b) => !MODELS[b.id] && !b.footprint.every(([x, z]) => onSite(x, z))), [buildings])
   return <><ModelsOnly buildings={buildings} />{!KMU && <Procedural buildings={rest} />}</>
 }
 
@@ -46,6 +48,25 @@ function ModelsOnly({ buildings }: { buildings: Building[] }) {
       <Suspense fallback={null}><ModelBuilding files={MODELS[b.id]} ground={lowestUnder(b.footprint)} offsetY={OFFSET_Y[b.id]} collide /></Suspense>
     </Fallback>
   ))
+}
+
+const url = (f: string) => import.meta.env.BASE_URL + 'models/' + f
+let fitted: object | null = null
+/**
+ * GLB 부지를 모두 받은 뒤 땅을 부지 윗면에 맞추고 나서 장면을 그림 (땅·길·나무가 맞춘 높이를 읽게).
+ * useGLTF는 ModelBuilding과 같은 파일 목록으로 불러서 캐시를 같이 씀
+ */
+export function FitTerrain({ buildings, children }: { buildings: Building[]; children: ReactNode }) {
+  const withModel = buildings.filter((b) => MODELS[b.id])
+  // 건물 목록은 고정이라 훅 개수가 바뀌지 않음
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  const loaded = withModel.map((b) => useGLTF(MODELS[b.id].map(url)))
+  useMemo(() => {
+    if (fitted === terrain()) return // 지형 하나에 한 번만 (StrictMode 두 번 실행에도)
+    fitted = terrain()
+    fitToSurfaces(withModel.flatMap((b, k) => siteTriangles(loaded[k].map((g) => g.scene), MODELS[b.id], lowestUnder(b.footprint), OFFSET_Y[b.id])))
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  return <>{children}</>
 }
 
 function Procedural({ buildings }: { buildings: Building[] }) {

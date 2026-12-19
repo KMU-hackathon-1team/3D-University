@@ -3,9 +3,9 @@ import { Canvas, useThree } from '@react-three/fiber'
 import { Environment, Sky } from '@react-three/drei'
 import { Physics } from '@react-three/rapier'
 import { attachInput, mode as inputMode } from './input'
-import { carveCorridors, flattenToEdge, setTerrain } from './terrain'
-import { KMU } from './sceneMode'
-import { PLAZAS, applyPathFixes } from './scene/manual'
+import { carveCorridors, flattenToEdge, setTerrain, sinkTo } from './terrain'
+import { KMU, SCENE_MODE } from './sceneMode'
+import { PLAZAS, SINK, applyPathFixes } from './scene/manual'
 import { Buildings } from './buildings/Buildings'
 import { MODELS } from './buildings/models'
 import type { Building } from './buildings/kit'
@@ -13,7 +13,7 @@ import { Player } from './scene/Player'
 import { FreeCam } from './scene/FreeCam'
 import { BASE, Ground, Labels, Sun, Trees, type Green, type Meta, type PathData } from './scene/World'
 import { ROAD_W, Streets, WALK_W, type Details } from './scene/Streets'
-import { ownedPaths } from './buildings/Buildings'
+import { FitTerrain, ownedPaths } from './buildings/Buildings'
 
 type Data = { meta: Meta; buildings: Building[]; paths: PathData[]; greens: Green[]; details: Details }
 
@@ -40,6 +40,7 @@ export default function App() {
         carveCorridors(fixed.filter((p) => !ownedPaths.has(p.id) && (ROAD_W[p.kind] || WALK_W[p.kind])).map((p) => ({ points: p.points, w: ROAD_W[p.kind] ?? WALK_W[p.kind] })))
         // 운동장·코트: 길을 맞춘 뒤, 둘레 높이로 완전 평지
         for (const p of pitches) flattenToEdge(p)
+        sinkTo(SINK) // 모델 부지 위로 솟은 땅을 부지 아래로
       }
       setData({ meta, buildings, paths: fixed, greens, details })
     })
@@ -56,7 +57,7 @@ export default function App() {
         <Suspense fallback={null}><Environment files={import.meta.env.BASE_URL + 'hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr'} environmentIntensity={0.6} /></Suspense>
         <Suspense fallback={null}>
           {data && (
-            <>
+            <FitTerrain buildings={data.buildings}>
               <Physics>
                 <Ground meta={data.meta} />
                 <Buildings buildings={data.buildings} />
@@ -65,7 +66,7 @@ export default function App() {
                 <Labels buildings={KMU ? data.buildings.filter((b) => MODELS[b.id]) : data.buildings} />
               </Physics>
               {!KMU && <Trees greens={data.greens} buildings={data.buildings} paths={data.paths} meta={data.meta} />}
-            </>
+            </FitTerrain>
           )}
         </Suspense>
         <FreeCam />
@@ -78,7 +79,7 @@ export default function App() {
             : '화면 클릭 후 마우스로 시점 · WASD 이동 · Space/E 위 · Ctrl/Q 아래 · Shift 빠르게'}
           {' · Esc 마우스 해제'}
         </div>
-        <div className="attr">© OpenStreetMap contributors{KMU ? '' : ' · Imagery © Esri'}</div>
+        <div className="attr">© OpenStreetMap contributors{SCENE_MODE === 'legacy' ? ' · Imagery © Esri' : ''}</div>
       </div>
     </>
   )
