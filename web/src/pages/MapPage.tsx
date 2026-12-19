@@ -91,7 +91,7 @@ export default function MapPage() {
           </p>
           <div className="mt-4 grid grid-cols-[1fr_1.4fr] gap-2">
             <Link
-              to="/board"
+              to={`/places/${selected.id}`}
               className="flex h-12 items-center justify-center rounded-full bg-[#F3F3F1] text-sm font-bold focus-visible:outline-2"
             >
               게시글 보기

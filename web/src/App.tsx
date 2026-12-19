@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { X } from 'lucide-react'
 import { spotFromUrl } from './constants/spots'
 import TouchControls from './components/game/TouchControls'
+import { SHOT, Snapshots } from './scene/Snapshots'
 import { Physics } from '@react-three/rapier'
 import { attachInput, mode as inputMode } from './input'
 import { carveCorridors, flattenToEdge, setTerrain, sinkTo } from './terrain'
@@ -83,6 +84,7 @@ export default function App() {
           )}
         </Suspense>
         <FreeCam />
+        {SHOT && data && <Snapshots buildings={data.buildings} ready={!loading} />}
       </Canvas>
       <div className="hud">
         <b>3D 국민대학교</b> · <span className="mode">{mode === 'walk' ? '걷기 모드' : '자유 카메라'}</span><span className="keys"> (F로 전환)</span>
