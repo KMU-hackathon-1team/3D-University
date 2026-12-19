@@ -255,7 +255,11 @@ export function fitToSurfaces(tris: ArrayLike<number>, bodyTris: ArrayLike<numbe
   let front: number[] = []
   // 둘레에 같은 높이 면이 적은 점(옹벽 갓돌·화단 턱·기둥 윗면처럼 좁은 윗면)은 내리기만: 땅이 뾰족하게 솟지 않게
   const broad = (c: number) => { let n = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const q = c + dj * W + di; if (q >= 0 && q < N && Math.abs(top[q] - top[c]) < 0.3) n++ } return n >= 6 }
-  for (let c = 0; c < N; c++) if (top[c] < Infinity) { d[c] = top[c] - FIT_SINK - h[c]; if (!broad(c)) d[c] = Math.min(0, d[c]); ring[c] = 0; front.push(c) }
+  // 넓은 면 바로 옆 같은 높이 칸(부지 판 가장자리)도 넓은 면으로: 판 끝이 칸 사이에 걸쳐 둘레 한 칸이 원래 땅으로 남으면 판 옆에 도랑이 생김
+  const wide = new Uint8Array(N)
+  for (let c = 0; c < N; c++) if (top[c] < Infinity && broad(c)) wide[c] = 1
+  const nearWide = (c: number) => { for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const q = c + dj * W + di; if (q >= 0 && q < N && wide[q] && Math.abs(top[q] - top[c]) < 0.3) return true } return false }
+  for (let c = 0; c < N; c++) if (top[c] < Infinity) { d[c] = top[c] - FIT_SINK - h[c]; if (!nearWide(c)) d[c] = Math.min(0, d[c]); ring[c] = 0; front.push(c) }
   for (let r = 1; r <= FIT_RINGS + 1 && front.length; r++) {
     const next: number[] = []
     for (const c of front) for (const n of [c - 1, c + 1, c - W, c + W]) {
@@ -322,7 +326,9 @@ function segDist(x: number, z: number, ax: number, az: number, bx: number, bz: n
 export function rampSiteEdges(models: ArrayLike<number>, before: Float32Array | number[]) {
   const t = T!, H = t.nz + 1 + 2 * t.pad
   const h = t.heights, cap = lowestFlat(models) // 모델에 따라 감기 방향이 뒤집혀 있어서 위·아래 보는 면 다
-  const wall = walls!, inBody = body!
+  const wall = walls!
+  // 건물 본체 칸: 위에 누운 면(바닥·지붕)이 있는 곳만. 부지 판 옆면처럼 선 면만 걸친 칸까지 넣으면 부지 바로 옆이 원래 땅 높이로 남아 도랑이 생김
+  const inBody = body!.map((b, c) => (b && cap[c] < Infinity ? 1 : 0))
   const low = new Float32Array(h.length).fill(-Infinity), high = new Float32Array(h.length).fill(Infinity)
   // 넓은 부지 면에서만 시작: 담·기둥 윗면처럼 홀로 높은 점에서 퍼지면 둘레에 둔덕이 생김
   const broad = (c: number) => { let n = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const q = c + dj * W + di; if (site![q] && Math.abs(h[q] - h[c]) < 0.3) n++ } return n >= 6 }
