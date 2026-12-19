@@ -8,6 +8,13 @@ export default function PlaceReportPage() {
   const navigate = useNavigate();
 
   const [category, setCategory] = useState<PlaceCategory | null>(null);
+  const [placeName, setPlaceName] = useState("");
+  const [description, setDescription] = useState("");
+
+  const isFormValid =
+    category !== null &&
+    placeName.trim().length > 0 &&
+    description.trim().length > 0;
 
   return (
     <main className="mx-auto h-dvh w-full max-w-[480px] overflow-y-auto bg-white font-noto text-[#453731]">
@@ -61,8 +68,11 @@ export default function PlaceReportPage() {
           <input
             id="place-name"
             type="text"
+            value={placeName}
+            onChange={(e) => setPlaceName(e.target.value)}
             placeholder="장소 이름을 입력해 주세요"
             autoComplete="off"
+            required
             className="mt-2 h-12 w-full rounded-2xl border border-[#E8E1D8] px-4 text-base outline-none placeholder:text-sm placeholder:text-[#9A928B] focus:border-[#568849]"
           />
         </div>
@@ -81,8 +91,11 @@ export default function PlaceReportPage() {
 
           <textarea
             aria-label="장소 설명"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
             placeholder="이 장소만의 특별한 꿀팁을 알려주세요."
             rows={3}
+            required
             className="mt-2 w-full resize-none rounded-2xl border border-[#E8E1D8] px-4 py-3 text-base outline-none placeholder:text-sm placeholder:text-[#9A928B] focus:border-[#568849]"
           />
         </section>
@@ -96,10 +109,21 @@ export default function PlaceReportPage() {
           <button
             type="button"
             disabled
+            aria-describedby="report-status"
             className="mt-3 h-[52px] w-full rounded-full bg-[#101010] font-jua text-base text-white disabled:cursor-not-allowed disabled:opacity-40"
           >
             제보하기
           </button>
+
+          <p
+            id="report-status"
+            role="status"
+            className="mt-2 text-center text-[11px] text-[#9A928B]"
+          >
+            {isFormValid
+              ? "등록은 지도 및 API 연동 후 가능해요."
+              : "카테고리, 장소 이름, 설명을 입력해 주세요."}
+          </p>
         </div>
       </div>
     </main>
