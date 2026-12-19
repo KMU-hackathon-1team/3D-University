@@ -1,0 +1,87 @@
+// 목업 API: 서버 없이 /api 경로를 이 기기(localStorage) 데이터로 흉내 낸다.
+// 실제 서버를 쓰려면 VITE_USE_API=1 로 빌드·실행 (src/api.ts).
+import { SPOTS } from "../constants/spots";
+import { places } from "./places";
+import { missions } from "./missions";
+import { addPost, topPosts } from "./posts";
+import { completeMission, doneMissions } from "../utils/missionProgress";
+
+const RADIUS_M = 18;
+const read = <T,>(key: string, fallback: T): T => {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? "null") ?? fallback;
+  } catch {
+    return fallback;
+  }
+};
+const write = (key: string, value: unknown) => localStorage.setItem(key, JSON.stringify(value));
+const json = (options?: RequestInit) => JSON.parse(String(options?.body ?? "{}"));
+const fail = (message: string) => { throw new Error(message); };
+
+const allPlaces = () =>
+  places.map((p) => ({ ...p, x: SPOTS[p.id]?.x ?? null, z: SPOTS[p.id]?.z ?? null }));
+
+function today() {
+  const done = doneMissions();
+  const items = missions.map((m) => ({
+    ...m,
+    name: SPOTS[m.spot]?.name ?? m.spot,
+    x: SPOTS[m.spot]?.x ?? 0,
+    z: SPOTS[m.spot]?.z ?? 0,
+    done: done.includes(m.id),
+  }));
+  return {
+    date: new Date().toLocaleDateString("sv"),
+    items,
+    recommendedId: items.find((m) => !m.done)?.id ?? null,
+    doneCount: items.filter((m) => m.done).length,
+    totalCount: items.length,
+    radiusMeters: RADIUS_M,
+  };
+}
+
+export async function mockApi(path: string, options?: RequestInit): Promise<unknown> {
+  const method = options?.method ?? "GET";
+  const [route, id, sub] = path.split("?")[0].split("/").map(decodeURIComponent);
+
+  if (route === "profile") {
+    if (method === "PUT") { const profile = json(options); write("onboardingProfile", profile); return profile; }
+    return read("onboardingProfile", null);
+  }
+  if (route === "missions") {
+    if (method === "PUT" && sub === "complete") {
+      if (!missions.some((m) => m.id === id)) fail("없는 미션이에요.");
+      const wasDone = doneMissions().includes(id);
+      completeMission(id);
+      return { id, done: true, newlyCompleted: !wasDone, completedAt: new Date().toISOString() };
+    }
+    return today();
+  }
+  if (route === "place-reports") {
+    const body = options?.body as FormData;
+    const report = Object.fromEntries([...body.entries()].filter(([k]) => k !== "photo"));
+    write("placeReports", [...read<unknown[]>("placeReports", []), { ...report, createdAt: new Date().toISOString() }]);
+    return { reportId: Date.now(), status: "PENDING", createdAt: new Date().toISOString() };
+  }
+  if (route === "places") {
+    if (!id) return allPlaces();
+    const place = allPlaces().find((p) => p.id === id) ?? fail("없는 장소예요.");
+    const liked = read<string[]>("favorites", []);
+    if (sub === "favorite") {
+      const on = !!json(options).liked;
+      write("favorites", on ? [...new Set([...liked, id])] : liked.filter((x) => x !== id));
+      return { liked: on };
+    }
+    if (sub === "posts") {
+      const { text, tag } = json(options);
+      if (!text?.trim() || text.length > 120) fail("후기는 1~120자로 써 주세요.");
+      return addPost(id, text.trim(), tag);
+    }
+    return {
+      place,
+      liked: liked.includes(id),
+      posts: topPosts(id, 5).map((p) => ({ ...p, senior: !!p.senior })),
+    };
+  }
+  return fail("목업에 없는 경로예요: " + path);
+}

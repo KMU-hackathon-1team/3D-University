@@ -19,7 +19,7 @@ export const posts: Post[] = [
   { id: "p7", placeId: "2", emoji: "🍲", text: "부대찌개 2인분부터인데 양 많아요", likes: 11, author: "건축 24" },
 ];
 
-// shortcut: 백엔드가 없어 내가 쓴 글은 이 기기(localStorage)에만, API가 생기면 이 두 함수만 fetch로 바꾸기
+// 목업 모드에서 내가 쓴 글은 이 기기(localStorage)에만
 const MINE = "myPosts";
 const mine = (): Post[] => {
   try {

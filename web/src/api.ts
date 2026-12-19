@@ -2,6 +2,10 @@ import type { Place } from "./types/place";
 import type { OnboardingProfile } from "./types/user";
 import { getOnboardingProfile } from "./utils/onboarding";
 import { SPOTS } from "./constants/spots";
+import { mockApi } from "./mocks/server";
+
+// 지금은 목업 데이터로 동작. 실제 Spring Boot 서버는 VITE_USE_API=1 일 때만 사용
+const USE_SERVER = import.meta.env.VITE_USE_API === "1";
 
 export type Mission = {
   id: string; spot: string; title: string; emoji: string; description: string;
@@ -16,6 +20,7 @@ export type Today = {
 };
 
 export async function api<T>(path: string, options?: RequestInit): Promise<T> {
+  if (!USE_SERVER) return (await mockApi(path, options)) as T;
   const response = await fetch("/api/" + path, { credentials: "include", ...options });
   const body = await response.text();
   if (!response.ok) {
