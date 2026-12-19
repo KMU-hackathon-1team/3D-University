@@ -1,27 +1,17 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import MapHeader from "../components/map/MapHeader";
-import PlaceMarker from "../components/map/PlaceMarker";
 import PlaceFilterBar from "../components/common/PlaceFilterBar";
 import { getOnboardingProfile } from "../utils/onboarding";
-import { places } from "../mocks/places";
 import type { PlaceFilter } from "../types/place";
 import rabbitFace from "../assets/images/rabbit-face.png";
 import catFace from "../assets/images/cat-face.png";
-
-const previewPlace = places.find((place) => place.id === "4");
 
 export default function MapPage() {
   const [profile] = useState(getOnboardingProfile);
   const [filter, setFilter] = useState<PlaceFilter | null>(null);
 
   const avatarSrc = profile?.character === "cat" ? catFace : rabbitFace;
-
-  const isMarkerVisible =
-    previewPlace &&
-    (filter === null ||
-      filter === "senior" ||
-      previewPlace.category === filter);
 
   return (
     <section className="relative isolate h-full overflow-hidden bg-[#E7F3F8] font-noto text-[#453731]">
@@ -42,15 +32,6 @@ export default function MapPage() {
           />
         </div>
       </div>
-
-      {previewPlace && isMarkerVisible && (
-        <div className="pointer-events-none absolute top-[35%] left-[78%] -translate-x-1/2 -translate-y-1/2">
-          <PlaceMarker
-            name={previewPlace.name}
-            category={previewPlace.category}
-          />
-        </div>
-      )}
 
       <button
         type="button"
