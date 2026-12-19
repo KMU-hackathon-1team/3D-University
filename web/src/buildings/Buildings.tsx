@@ -5,7 +5,7 @@
 import { Component, Suspense, useMemo, type FC, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { RigidBody, TrimeshCollider } from '@react-three/rapier'
-import { buildingBase, fitToSurfaces, lowestUnder, onSite, terrain } from '../terrain'
+import { buildingBase, fitToSurfaces, rampSiteEdges, lowestUnder, onSite, terrain } from '../terrain'
 import { useGLTF } from '@react-three/drei'
 import { MODELS, OFFSET_Y } from './models'
 import { ModelBuilding, siteTriangles } from './ModelBuilding'
@@ -56,7 +56,7 @@ let fitted: object | null = null
  * GLB 부지를 모두 받은 뒤 땅을 부지 윗면에 맞추고 나서 장면을 그림 (땅·길·나무가 맞춘 높이를 읽게).
  * useGLTF는 ModelBuilding과 같은 파일 목록으로 불러서 캐시를 같이 씀
  */
-export function FitTerrain({ buildings, children }: { buildings: Building[]; children: ReactNode }) {
+export function FitTerrain({ buildings, onFit, onDone, children }: { buildings: Building[]; onFit?: () => void; onDone?: () => void; children: ReactNode }) {
   const withModel = buildings.filter((b) => MODELS[b.id])
   // 건물 목록은 고정이라 훅 개수가 바뀌지 않음
   // eslint-disable-next-line react-hooks/rules-of-hooks
@@ -64,8 +64,13 @@ export function FitTerrain({ buildings, children }: { buildings: Building[]; chi
   useMemo(() => {
     if (fitted === terrain()) return // 지형 하나에 한 번만 (StrictMode 두 번 실행에도)
     fitted = terrain()
-    const tris = (body: boolean) => withModel.flatMap((b, k) => siteTriangles(loaded[k].map((g) => g.scene), MODELS[b.id], lowestUnder(b.footprint), OFFSET_Y[b.id], body))
-    fitToSurfaces(tris(false), tris(true))
+    const tris = (part: 'site' | 'body' | 'all') => withModel.flatMap((b, k) => siteTriangles(loaded[k].map((g) => g.scene), MODELS[b.id], lowestUnder(b.footprint), OFFSET_Y[b.id], part))
+    const all = tris('all')
+    fitToSurfaces(tris('site'), tris('body'), all)
+    const before = terrain().heights.slice()
+    onFit?.()
+    rampSiteEdges(all, before)
+    onDone?.()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return <>{children}</>
 }

@@ -82,7 +82,9 @@ export function heightAt(x: number, z: number) {
   const fj = Math.min(H - 1.001, Math.max(0, z / T.cellZ + T.nz / 2 + T.pad))
   const i = Math.floor(fi), j = Math.floor(fj), u = fi - i, v = fj - j
   const h = T.heights
-  return h[j * W + i] * (1 - u) * (1 - v) + h[j * W + i + 1] * u * (1 - v) + h[(j + 1) * W + i] * (1 - u) * v + h[(j + 1) * W + i + 1] * u * v
+  // 땅 메시(World.tsx)와 같은 삼각형(대각선 (i+1,j)-(i,j+1))으로: 곡면(쌍선형)으로 재면 메시 접힌 곳이 길·발 위로 솟음
+  const a = h[j * W + i], b = h[j * W + i + 1], c = h[(j + 1) * W + i], d = h[(j + 1) * W + i + 1]
+  return u + v <= 1 ? a + u * (b - a) + v * (c - a) : d + (1 - u) * (c - d) + (1 - v) * (b - d)
 }
 
 /** 외곽선에서 가장 낮은 땅 높이 (꼭짓점 + 변 위 4m 간격) */
@@ -128,6 +130,39 @@ export function drape<G extends { getAttribute(n: string): { array: ArrayLike<nu
 }
 
 /**
+ * 띠 삼각형(y = 땅 위로 띄울 높이, 꼭짓점은 heightAt으로 얹힘) 안의 격자점이 띠 면보다 높으면 그 아래로 내림.
+ * 내리면 꼭짓점도 따라 내려가므로 몇 번 되풀이
+ */
+export function sinkUnder(tris: ArrayLike<number>, rounds = 4) {
+  const t = T!, H = t.nz + 1 + 2 * t.pad, h = t.heights
+  // 부지와 그 바로 옆 칸은 그대로: 내리면 부지 가장자리가 다시 떠 보임
+  const nearSite = (c: number) => { if (!site) return false; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) if (site[c + dj * W + di]) return true; return false }
+  const fi = (x: number) => x / t.cellX + t.nx / 2 + t.pad, fj = (z: number) => z / t.cellZ + t.nz / 2 + t.pad
+  for (let r = 0; r < rounds; r++) {
+    let moved = 0
+    for (let k = 0; k + 8 < tris.length; k += 9) {
+      const ax = tris[k], az = tris[k + 2], bx = tris[k + 3], bz = tris[k + 5], cx = tris[k + 6], cz = tris[k + 8]
+      const ay = heightAt(ax, az) + tris[k + 1], by = heightAt(bx, bz) + tris[k + 4], cy = heightAt(cx, cz) + tris[k + 7]
+      const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz)
+      if (!d) continue
+      const i0 = Math.max(0, Math.ceil(fi(Math.min(ax, bx, cx)))), i1 = Math.min(W - 1, Math.floor(fi(Math.max(ax, bx, cx))))
+      const j0 = Math.max(0, Math.ceil(fj(Math.min(az, bz, cz)))), j1 = Math.min(H - 1, Math.floor(fj(Math.max(az, bz, cz))))
+      for (let j = j0; j <= j1; j++)
+        for (let i = i0; i <= i1; i++) {
+          const c = j * W + i
+          if (nearSite(c)) continue
+          const x = gridX(i), z = gridZ(j)
+          const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d, l3 = 1 - l1 - l2
+          if (l1 < 0 || l2 < 0 || l3 < 0) continue
+          const y = l1 * ay + l2 * by + l3 * cy - 0.02
+          if (h[c] > y) { h[c] = y; moved++ }
+        }
+    }
+    if (!moved) break
+  }
+}
+
+/**
  * 길 띠(폭 w) 아래 땅을 길 높이로: 가운데선 높이를 길 따라 ±8m 평균으로 다듬고, 폭 안은 그 높이(가로로 평평), 바깥 SIDE m는 원래 땅으로 섞음.
  * 여러 길이 겹치는 곳(교차로)은 가중 평균
  */
@@ -153,7 +188,7 @@ export function carveCorridors(lines: { points: [number, number][]; w: number }[
         }
     }
   }
-  for (let c = 0; c < h0.length; c++) if (sw[c] > 0) t.heights[c] = h0[c] * (1 - mw[c]) + (sum[c] / sw[c]) * mw[c]
+  for (let c = 0; c < h0.length; c++) if (sw[c] > 0 && !site?.[c]) t.heights[c] = h0[c] * (1 - mw[c]) + (sum[c] / sw[c]) * mw[c]
 }
 
 /**
@@ -176,15 +211,15 @@ export function onModel(x: number, z: number) {
   const i = Math.round(x / T.cellX + T.nx / 2 + T.pad), j = Math.round(z / T.cellZ + T.nz / 2 + T.pad), c = j * W + i
   return i >= 0 && j >= 0 && i < W && (!!site[c] || !!body[c])
 }
-/** 삼각형들이 덮는 격자점마다 put(i, j, 높이). upOnly면 누운 면만 */
-function raster(tris: ArrayLike<number>, upOnly: boolean, put: (i: number, j: number, y: number) => void) {
+/** 삼각형들이 덮는 격자점마다 put(i, j, 높이). flat: 누운 면만 (1: 위·아래 보는 면, 2: 위 보는 면만) */
+function raster(tris: ArrayLike<number>, flat: 0 | 1 | 2, put: (i: number, j: number, y: number) => void) {
   const t = T!
   const fi = (x: number) => x / t.cellX + t.nx / 2 + t.pad, fj = (z: number) => z / t.cellZ + t.nz / 2 + t.pad
   for (let k = 0; k + 8 < tris.length; k += 9) {
     const ax = tris[k], ay = tris[k + 1], az = tris[k + 2], bx = tris[k + 3], by = tris[k + 4], bz = tris[k + 5], cx = tris[k + 6], cy = tris[k + 7], cz = tris[k + 8]
     const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az
     const ny = uz * vx - ux * vz, nl = Math.hypot(uy * vz - uz * vy, ny, ux * vy - uy * vx)
-    if (!nl || (upOnly && Math.abs(ny) / nl < 0.5)) continue // 벽·옆면은 빼고 바닥처럼 누운 면만
+    if (!nl || (flat && (flat === 2 ? ny : Math.abs(ny)) / nl < 0.5)) continue // 벽·옆면은 빼고 바닥처럼 누운 면만
     // 격자보다 작은 삼각형도 빠지지 않게 무게중심을 가까운 격자점에
     put(Math.round(fi((ax + bx + cx) / 3)), Math.round(fj((az + bz + cz) / 3)), (ay + by + cy) / 3)
     const i0 = Math.ceil(fi(Math.min(ax, bx, cx))), i1 = Math.floor(fi(Math.max(ax, bx, cx)))
@@ -198,18 +233,29 @@ function raster(tris: ArrayLike<number>, upOnly: boolean, put: (i: number, j: nu
       }
   }
 }
-/** bodyTris: 건물 본체 삼각형 (땅은 안 맞추고 onModel 범위에만 넣음) */
-export function fitToSurfaces(tris: ArrayLike<number>, bodyTris: ArrayLike<number> = []) {
+/** 격자점마다 그 위 누운 면 중 가장 낮은 높이 (없으면 Infinity). upOnly: 위를 보는 면만 (밑면·기초 바닥 빼고) */
+function lowestFlat(tris: ArrayLike<number>, upOnly = false) {
+  const H = T!.nz + 1 + 2 * T!.pad, top = new Float32Array(W * H).fill(Infinity)
+  raster(tris, upOnly ? 2 : 1, (i, j, y) => { if (i >= 0 && j >= 0 && i < W && j < H) { const c = j * W + i; if (y < top[c]) top[c] = y } })
+  return top
+}
+let walls: Uint8Array | null = null
+/**
+ * bodyTris: 건물 본체 삼각형 (땅은 안 맞추고 onModel 범위에만 넣음). models: 모든 모델 삼각형 (본체·인스턴싱 포함).
+ * 벽(옹벽·외벽) 바로 옆 좁은 윗면만 덮인 점은 내리기만: 옹벽 갓돌에 맞춰 땅이 뾰족하게 솟지 않게
+ */
+export function fitToSurfaces(tris: ArrayLike<number>, bodyTris: ArrayLike<number>, models: ArrayLike<number>) {
   const t = T!, H = t.nz + 1 + 2 * t.pad, N = W * H, h = t.heights
-  const top = new Float32Array(N).fill(Infinity)
-  const inGrid = (i: number, j: number) => i >= 0 && j >= 0 && i < W && j < H
-  raster(tris, true, (i, j, y) => { if (inGrid(i, j)) { const c = j * W + i; if (y < top[c]) top[c] = y } })
+  const top = lowestFlat(tris)
+  walls = wallCells(models, h)
   body = new Uint8Array(N)
-  raster(bodyTris, false, (i, j) => { if (inGrid(i, j)) body![j * W + i] = 1 })
+  raster(bodyTris, 0, (i, j) => { if (i >= 0 && j >= 0 && i < W && j < H) body![j * W + i] = 1 })
   // 덮인 점은 높이차(d), 바깥은 고리 단위로 이웃 평균을 퍼뜨림
   const d = new Float32Array(N), ring = new Int8Array(N).fill(-1)
   let front: number[] = []
-  for (let c = 0; c < N; c++) if (top[c] < Infinity) { d[c] = top[c] - FIT_SINK - h[c]; ring[c] = 0; front.push(c) }
+  // 벽 옆인데 둘레에 같은 높이 면이 적은 점(옹벽 갓돌처럼 좁은 윗면)은 내리기만
+  const broad = (c: number) => { let n = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const q = c + dj * W + di; if (q >= 0 && q < N && Math.abs(top[q] - top[c]) < 0.3) n++ } return n >= 6 }
+  for (let c = 0; c < N; c++) if (top[c] < Infinity) { d[c] = top[c] - FIT_SINK - h[c]; if (walls[c] && !broad(c)) d[c] = Math.min(0, d[c]); ring[c] = 0; front.push(c) }
   for (let r = 1; r <= FIT_RINGS + 1 && front.length; r++) {
     const next: number[] = []
     for (const c of front) for (const n of [c - 1, c + 1, c - W, c + W]) {
@@ -230,5 +276,72 @@ export function fitToSurfaces(tris: ArrayLike<number>, bodyTris: ArrayLike<numbe
     const f = ring[c] <= 1 ? 1 : 1 - (ring[c] - 1) / (FIT_RINGS + 1), w = f * f * (3 - 2 * f)
     // 덮인 곳은 원래 땅이 부지보다 낮아도 높아도 부지 아래로. 둘레는 섞기
     h[c] += d[c] * w
+  }
+}
+
+/**
+ * 부지 가장자리 단차 없애기: 부지 밖 땅은
+ * - 부지 면보다 거리 1m당 RAMP m 넘게 낮아질 수 없음 (경사로 둔덕: 원래 고도 데이터에 옹벽 자리 절벽이 있어도 부지가 공중에 뜨지 않게)
+ * - 부지 면보다 거리 1m당 RISE m 넘게 높아질 수 없음 (부지 면을 땅이 덮지 않게)
+ * models: 모든 모델 삼각형 (부지에 안 넣는 건물 본체까지). 바로 옆 한 칸은 부지 높이 그대로 (부지 면 끝이 격자 칸 사이에 있어도 틈 없게). 둘이 부딪히는 곳(높은 부지와 낮은 부지 사이)은 가운데.
+ * 모델에 땅까지 내려오는 벽(옹벽·건물 외벽)이 있는 곳은 그대로 두고 그 너머로 퍼뜨리지 않음 (벽 앞에 흙더미가 쌓이거나 창문이 묻히지 않게).
+ * 8방향 거리 변환 두 번 훑기
+ */
+const RAMP = 0.35, RISE = 1
+
+/** 모델 선 면(벽)이 WALL_R m 안에 있고 그 면들이 땅(ground) 근처부터 1.5m 넘게 이어지는 격자점 (옹벽·건물 외벽). 부지 판 옆면·난간처럼 낮거나 떠 있는 면은 뺌 */
+const WALL_R = 1.5
+function wallCells(tris: ArrayLike<number>, ground: ArrayLike<number>) {
+  const t = T!, H = t.nz + 1 + 2 * t.pad, N = W * H, out = new Uint8Array(N)
+  const lo = new Float32Array(N).fill(Infinity), hi = new Float32Array(N).fill(-Infinity)
+  const fi = (x: number) => x / t.cellX + t.nx / 2 + t.pad, fj = (z: number) => z / t.cellZ + t.nz / 2 + t.pad
+  for (let k = 0; k + 8 < tris.length; k += 9) {
+    const ax = tris[k], ay = tris[k + 1], az = tris[k + 2], bx = tris[k + 3], by = tris[k + 4], bz = tris[k + 5], cx = tris[k + 6], cy = tris[k + 7], cz = tris[k + 8]
+    const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az
+    const ny = uz * vx - ux * vz, nl = Math.hypot(uy * vz - uz * vy, ny, ux * vy - uy * vx)
+    if (!nl || Math.abs(ny) / nl > 0.3) continue // 선 면만
+    const y0 = Math.min(ay, by, cy), y1 = Math.max(ay, by, cy)
+    const i0 = Math.max(0, Math.ceil(fi(Math.min(ax, bx, cx) - WALL_R))), i1 = Math.min(W - 1, Math.floor(fi(Math.max(ax, bx, cx) + WALL_R)))
+    const j0 = Math.max(0, Math.ceil(fj(Math.min(az, bz, cz) - WALL_R))), j1 = Math.min(H - 1, Math.floor(fj(Math.max(az, bz, cz) + WALL_R)))
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++) {
+        const c = j * W + i, x = gridX(i), z = gridZ(j)
+        if (Math.min(segDist(x, z, ax, az, bx, bz), segDist(x, z, bx, bz, cx, cz), segDist(x, z, cx, cz, ax, az)) > WALL_R) continue
+        if (y0 < lo[c]) lo[c] = y0
+        if (y1 > hi[c]) hi[c] = y1
+      }
+  }
+  for (let c = 0; c < N; c++) if (hi[c] - lo[c] >= 1.5 && lo[c] <= ground[c] + 0.5) out[c] = 1
+  return out
+}
+function segDist(x: number, z: number, ax: number, az: number, bx: number, bz: number) {
+  const vx = bx - ax, vz = bz - az, L = vx * vx + vz * vz || 1, u = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / L))
+  return Math.hypot(x - ax - u * vx, z - az - u * vz)
+}
+/** fitToSurfaces(와 그 뒤 길 깎기) 다음에. before: fitToSurfaces 직후 높이 */
+export function rampSiteEdges(models: ArrayLike<number>, before: Float32Array | number[]) {
+  const t = T!, H = t.nz + 1 + 2 * t.pad
+  const h = t.heights, cap = lowestFlat(models, true)
+  const wall = walls!
+  const low = new Float32Array(h.length).fill(-Infinity), high = new Float32Array(h.length).fill(Infinity)
+  for (let c = 0; c < h.length; c++) if (site![c] && !wall[c]) { const top = h[c] + FIT_SINK - 0.04; low[c] = top + t.cellX * RAMP; high[c] = top - t.cellX * RISE } // 부지 면 4cm 아래 기준
+  const nb: [number, number, number][] = [[-1, 0, t.cellX], [0, -1, t.cellZ], [-1, -1, Math.hypot(t.cellX, t.cellZ)], [1, -1, Math.hypot(t.cellX, t.cellZ)]]
+  for (const dir of [1, -1])
+    for (let jj = 0; jj < H; jj++)
+      for (let ii = 0; ii < W; ii++) {
+        const i = dir > 0 ? ii : W - 1 - ii, j = dir > 0 ? jj : H - 1 - jj, c = j * W + i
+        if (wall[c]) continue // 벽 너머로는 안 퍼짐
+        for (const [di, dj, d] of nb) {
+          const ni = i + di * dir, nj = j + dj * dir
+          if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue
+          const n = nj * W + ni
+          low[c] = Math.max(low[c], low[n] - d * RAMP); high[c] = Math.min(high[c], high[n] + d * RISE)
+        }
+      }
+  for (let c = 0; c < h.length; c++) {
+    if (site![c] || wall[c]) continue
+    const lo = low[c], hi = high[c], v = lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, h[c]))
+    // 부지 맞춤 직후(before)보다 올라간 곳(둔덕·길 깎기)은 그 자리 모델(건물 본체의 계단 포함) 가장 낮은 윗면 아래까지만: 땅이 계단을 묻지 않게
+    h[c] = v > before[c] ? Math.max(before[c], Math.min(v, cap[c] - FIT_SINK)) : v
   }
 }
