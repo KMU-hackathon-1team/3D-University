@@ -41,3 +41,19 @@ export function addPost(placeId: string, text: string, tag?: string) {
   localStorage.setItem(MINE, JSON.stringify([...mine(), post]));
   return post;
 }
+
+// 장소 근처가 아닌 곳에 쓴 글: 그 자리 좌표로 핀이 됨
+export type Pin = Omit<Post, "placeId"> & { x: number; z: number };
+const PINS = "myPins";
+export const pins = (): Pin[] => {
+  try {
+    return JSON.parse(localStorage.getItem(PINS) ?? "[]");
+  } catch {
+    return [];
+  }
+};
+export function addPin(x: number, z: number, text: string, tag?: string) {
+  const pin: Pin = { id: `pin-${Date.now()}`, x, z, emoji: "📌", text: tag ? `[${tag}] ${text}` : text, likes: 0, author: "나" };
+  localStorage.setItem(PINS, JSON.stringify([...pins(), pin]));
+  return pin;
+}

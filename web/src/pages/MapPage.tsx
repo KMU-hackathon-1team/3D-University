@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Gamepad2, LocateFixed, Plus } from "lucide-react";
 import MapHeader from "../components/map/MapHeader";
@@ -6,6 +6,7 @@ import CampusMap from "../components/map/CampusMap";
 import PlaceFilterBar from "../components/common/PlaceFilterBar";
 import { getOnboardingProfile } from "../utils/onboarding";
 import type { Place } from "../types/place";
+import { api, type Pin } from "../api";
 import { SPOTS } from "../constants/spots";
 import { placeCategories } from "../constants/placeCategories";
 import type { PlaceFilter } from "../types/place";
@@ -20,6 +21,11 @@ export default function MapPage({ places }: { places: Place[] }) {
   const [filter, setFilter] = useState<PlaceFilter | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [focus, setFocus] = useState(HOME);
+  const [pins, setPins] = useState<Pin[]>([]);
+  const [openPin, setOpenPin] = useState<string | null>(null);
+  useEffect(() => {
+    api<Pin[]>("pins").then(setPins).catch(() => {});
+  }, []);
 
   const avatarSrc = profile?.character === "cat" ? catFace : rabbitFace;
   // 지도에 찍을 장소 = 3D 위치(spots)가 있는 게시판 장소
@@ -33,8 +39,27 @@ export default function MapPage({ places }: { places: Place[] }) {
   return (
     <section className="relative isolate h-full overflow-hidden bg-[#E7F3F8] font-noto text-[#453731]">
       <CampusMap focus={focus} className="absolute inset-0">
-        {(pos) =>
-          pinned.map((p) => (
+        {(pos) => [
+          // 3D에서 장소 밖에 남긴 글 (그 자리 핀)
+          ...pins.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              aria-label={`남긴 글: ${p.text}`}
+              aria-expanded={openPin === p.id}
+              onClick={() => setOpenPin(openPin === p.id ? null : p.id)}
+              className="absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer touch-manipulation"
+              style={pos(p.x, p.z)}
+            >
+              <span className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-[#F5A524] text-xs shadow">📌</span>
+              {openPin === p.id && (
+                <span className="absolute bottom-full left-1/2 mb-1 w-max max-w-[180px] -translate-x-1/2 rounded-2xl bg-white px-3 py-2 text-left text-xs shadow-md">
+                  {p.text}
+                </span>
+              )}
+            </button>
+          )),
+          ...pinned.map((p) => (
             <button
               key={p.id}
               type="button"
@@ -60,8 +85,8 @@ export default function MapPage({ places }: { places: Place[] }) {
                 </span>
               </span>
             </button>
-          ))
-        }
+          )),
+        ]}
       </CampusMap>
 
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 pt-4">
