@@ -20,6 +20,8 @@ export function ModelBuilding({ files, ground, offsetY = 0, collide = false }: {
       const m = o as THREE.Mesh
       if (!m.isMesh) return
       m.castShadow = true; m.receiveShadow = true
+      // 주목(yew) 원뿔 몸통은 정점 색이 거의 검정(0.09)이라 수피 텍스처와 곱해져 새까맣게 보임: 상록수 초록으로
+      if (/^yew\d*-wood/.test(m.name)) m.material = YEW
       // 재질이 없는 부품은 glTF 기본값(금속 1)이라 새까맣게 보임: 금속성 끄기
       const mat = m.material as THREE.MeshStandardMaterial
       if (mat.isMeshStandardMaterial && !mat.map && mat.metalness >= 0.99) { mat.metalness = 0; mat.roughness = 0.85 }
@@ -38,6 +40,8 @@ export function ModelBuilding({ files, ground, offsetY = 0, collide = false }: {
     </group>
   )
 }
+
+const YEW = new THREE.MeshStandardMaterial({ color: '#2f5b34', roughness: 0.9 })
 
 /** 인스턴싱(창문 등 반복 부품) 위치까지 포함한 실제 범위 */
 function boundsOf(root: THREE.Object3D) {
