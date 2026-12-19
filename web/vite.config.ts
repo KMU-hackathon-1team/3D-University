@@ -23,5 +23,6 @@ const saveShots: Plugin = {
 };
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), saveShots],
+  server: { proxy: { "/api": "http://localhost:8080" } },
+  plugins: [react(), tailwindcss(), ...(process.env.SAVE_SHOTS === "1" ? [saveShots] : [])],
 });

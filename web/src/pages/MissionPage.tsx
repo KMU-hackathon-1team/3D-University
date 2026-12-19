@@ -1,8 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Check, Gamepad2, MapPin } from "lucide-react";
-import { missions as all } from "../mocks/missions";
-import { doneMissions } from "../utils/missionProgress";
+import { api, type Today } from "../api";
 import { SPOTS } from "../constants/spots";
 
 const filters = [
@@ -13,18 +12,31 @@ const filters = [
 type Filter = (typeof filters)[number]["key"];
 
 export default function MissionPage() {
-  const [missions] = useState(() => {
-    const done = doneMissions();
-    return all.map((m) => ({ ...m, done: done.includes(m.id) }));
-  });
   const navigate = useNavigate();
   const [filter, setFilter] = useState<Filter>("all");
-  // 내 위치를 모르니 '가장 가까운' 대신 고른 미션(기본: 첫 진행 전 미션) 장소에서 시작
-  const [selected, setSelected] = useState(
-    () => missions.find((m) => !m.done)?.id,
-  );
+  const [data, setData] = useState<Today>();
+  const [failed, setFailed] = useState(false);
+  const [chosen, setSelected] = useState<string>();
+  useEffect(() => {
+    const controller = new AbortController();
+    const refresh = () => {
+      api<Today>("missions", { signal: controller.signal })
+        .then((value) => { setData(value); setFailed(false); })
+        .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      controller.abort();
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
+  if (failed) return <button className="m-6" onClick={() => location.reload()}>미션 불러오기 실패 · 다시 시도</button>;
+  if (!data) return <p className="p-6" role="status">오늘의 미션을 불러오고 있어요.</p>;
+  const missions = data.items;
+  const selected = missions.find((m) => m.id === chosen && !m.done)?.id ?? data.recommendedId;
   const mission = missions.find((m) => m.id === selected);
-  const doneCount = missions.filter((m) => m.done).length;
+  const doneCount = data.doneCount;
   const shown = missions.filter((m) =>
     filter === "all" ? true : filter === "done" ? m.done : !m.done,
   );
@@ -40,19 +52,19 @@ export default function MissionPage() {
 
       <div className="mt-4 rounded-[20px] bg-[#ECFDF1] px-4 py-3 ring-1 ring-[#9BF0B0]">
         <p className="text-sm font-bold text-[#267C48]">
-          오늘의 미션 {doneCount} / {missions.length} 완료
+          오늘의 미션 {doneCount} / {data.totalCount} 완료
         </p>
         <div
           className="mt-2 h-2 overflow-hidden rounded-full bg-white"
           role="progressbar"
           aria-valuemin={0}
-          aria-valuemax={missions.length}
+          aria-valuemax={data.totalCount}
           aria-valuenow={doneCount}
           aria-label="오늘의 미션 진행도"
         >
           <div
             className="h-full rounded-full bg-[#39D65A]"
-            style={{ width: `${(doneCount / missions.length) * 100}%` }}
+            style={{ width: `${(doneCount / data.totalCount) * 100}%` }}
           />
         </div>
       </div>
@@ -132,7 +144,7 @@ export default function MissionPage() {
         <button
           type="button"
           onClick={() =>
-            navigate(mission ? `/explore?place=${mission.spot}` : "/explore")
+            navigate(mission ? `/explore?place=${mission.spot}&mission=${mission.id}` : "/explore")
           }
           className="flex h-13 w-full cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-full bg-[#39D65A] font-jua text-lg text-white transition-transform active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-2"
         >

@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { ChevronLeft, Crown, Gamepad2, Heart } from "lucide-react";
-import { places } from "../mocks/places";
-import { topPosts } from "../mocks/posts";
+
+import { api, put, type Detail } from "../api";
+import { toast } from "sonner";
 import { SPOTS } from "../constants/spots";
 import { placeCategories } from "../constants/placeCategories";
 
@@ -10,20 +11,40 @@ import { placeCategories } from "../constants/placeCategories";
 export default function PlaceDetailPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
-  const [liked, setLiked] = useState(false);
+  const [detail, setDetail] = useState<Detail>();
+  const [failed, setFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [photoFailed, setPhotoFailed] = useState(false);
-  const place = places.find((p) => p.id === id);
-  if (!place) return <Navigate to="/board" replace />;
+  useEffect(() => {
+    const controller = new AbortController();
+    api<Detail>(`places/${encodeURIComponent(id)}`, { signal: controller.signal })
+      .then(setDetail)
+      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, [id]);
 
-  const photo =
-    place.imageUrl ?? `${import.meta.env.BASE_URL}shots/${place.id}.jpg`;
+  if (failed) return <Navigate to="/board" replace />;
+  if (!detail || detail.place.id !== id) return <p role="status" className="p-6">장소를 불러오고 있어요.</p>;
+  const { place, posts: list, liked } = detail;
+  async function toggleFavorite() {
+    if (saving || !detail) return;
+    setSaving(true);
+    try {
+      const result = await put<{ liked: boolean }>(`places/${encodeURIComponent(id)}/favorite`, { liked: !liked });
+      setDetail({ ...detail, liked: result.liked });
+    } catch {
+      toast.error("찜 상태를 저장하지 못했어요.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const photo = place.imageUrl ?? (place.shotId ? `${import.meta.env.BASE_URL}shots/${place.shotId}.jpg` : null);
   const { label, Icon } = placeCategories[place.category];
-  const list = topPosts(place.id, 5);
-
   return (
     <section className="relative mx-auto flex h-dvh w-full max-w-[480px] flex-col overflow-hidden bg-[#F3F3F1] font-noto text-[#453731]">
       <div className="relative h-[44%] shrink-0 bg-[#DCE3EF]">
-        {photoFailed ? (
+        {!photo || photoFailed ? (
           <div className="flex h-full items-center justify-center text-[#7C8AA8]">
             <Icon size={48} aria-hidden="true" />
           </div>
@@ -35,7 +56,7 @@ export default function PlaceDetailPage() {
             className="h-full w-full object-cover"
           />
         )}
-        {!place.imageUrl && !photoFailed && (
+        {photo && !place.imageUrl && !photoFailed && (
           <span className="absolute bottom-8 left-4 rounded-full bg-black/45 px-2.5 py-1 text-[10px] text-white">
             3D 캠퍼스 장면
           </span>
@@ -52,7 +73,8 @@ export default function PlaceDetailPage() {
           type="button"
           aria-label="찜하기"
           aria-pressed={liked}
-          onClick={() => setLiked(!liked)}
+          disabled={saving}
+          onClick={toggleFavorite}
           className="absolute top-4 right-4 flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-white shadow-sm focus-visible:outline-2"
         >
           <Heart
@@ -91,7 +113,7 @@ export default function PlaceDetailPage() {
           ))}
           {list.length === 0 && (
             <li className="py-8 text-center text-sm text-[#948B84]">
-              아직 글이 없어요. 3D에서 첫 글을 남겨 보세요!
+              아직 등록된 추천 글이 없어요.
             </li>
           )}
         </ul>

@@ -5,7 +5,7 @@ import MapHeader from "../components/map/MapHeader";
 import CampusMap from "../components/map/CampusMap";
 import PlaceFilterBar from "../components/common/PlaceFilterBar";
 import { getOnboardingProfile } from "../utils/onboarding";
-import { places } from "../mocks/places";
+import type { Place } from "../types/place";
 import { SPOTS } from "../constants/spots";
 import { placeCategories } from "../constants/placeCategories";
 import type { PlaceFilter } from "../types/place";
@@ -14,7 +14,7 @@ import catFace from "../assets/images/cat-face.png";
 
 const HOME = { x: 70, z: 60 }; // 처음 보이는 곳: 본부관~미래관 사이
 
-export default function MapPage() {
+export default function MapPage({ places }: { places: Place[] }) {
   const navigate = useNavigate();
   const [profile] = useState(getOnboardingProfile);
   const [filter, setFilter] = useState<PlaceFilter | null>(null);

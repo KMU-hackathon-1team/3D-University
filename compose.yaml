@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: university-postgres
+    environment:
+      POSTGRES_DB: university
+      POSTGRES_USER: university
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - university_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U university -d university"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  university_data:

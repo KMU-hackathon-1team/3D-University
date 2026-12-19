@@ -1,11 +1,12 @@
-import { Suspense, useEffect, useState } from 'react'
+import GameOverlay from './components/game/GameOverlay'
+import type { Place } from './types/place'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
 import { Environment, Sky, useProgress } from '@react-three/drei'
 import { useNavigate } from 'react-router-dom'
 import { X } from 'lucide-react'
 import { spotFromUrl } from './constants/spots'
 import TouchControls from './components/game/TouchControls'
-import GameOverlay from './components/game/GameOverlay'
 import { SHOT, Snapshots } from './scene/Snapshots'
 import { Physics } from '@react-three/rapier'
 import { attachInput, mode as inputMode } from './input'
@@ -34,10 +35,11 @@ function Input({ onMode }: { onMode: (m: 'walk' | 'free') => void }) {
   return null
 }
 
-export default function App() {
+export default function App({ places }: { places: Place[] }) {
   const [data, setData] = useState<Data | null>(null)
   const [mode, setMode] = useState<'walk' | 'free'>(inputMode.current)
   const navigate = useNavigate()
+  const capture = useRef<() => string>(() => '')
   const { active, progress } = useProgress() // GLB·텍스처 로딩
   const loading = !data || active || progress < 100
   useEffect(() => {
@@ -63,7 +65,12 @@ export default function App() {
   return (
     // 다른 화면과 같은 모바일 폭 틀 (하단바 없이 전체화면 게임)
     <div className="relative mx-auto h-dvh w-full max-w-[480px] overflow-hidden bg-[#E7F3F8]">
-      <Canvas shadows camera={{ fov: 60, near: 0.3, far: 3000 }} style={{ touchAction: 'none' }}>
+      <Canvas onCreated={({ gl, scene, camera }) => {
+        capture.current = () => {
+          gl.render(scene, camera)
+          return gl.domElement.toDataURL("image/jpeg", 0.9)
+        }
+      }} shadows camera={{ fov: 60, near: 0.3, far: 3000 }} style={{ touchAction: 'none' }}>
         <Input onMode={setMode} />
         <Sky sunPosition={[120, 200, 80]} />
         <fog attach="fog" args={['#cfe0ee', 350, 1500]} />
@@ -106,7 +113,7 @@ export default function App() {
         <X size={20} aria-hidden="true" />
       </button>
       {mode === 'walk' && <TouchControls />}
-      {mode === 'walk' && !loading && !SHOT && <GameOverlay />}
+      {!SHOT && !loading && mode === 'walk' && <GameOverlay places={places} capture={() => capture.current()} />}
       {loading && <Loading progress={data ? progress : 0} />}
     </div>
   )

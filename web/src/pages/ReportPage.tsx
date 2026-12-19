@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Camera, MapPin, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import CampusMap from "../components/map/CampusMap";
-import { SPOTS, toLatLng } from "../constants/spots";
+import { SPOTS } from "../constants/spots";
 import { placeCategories } from "../constants/placeCategories";
 import type { PlaceCategory } from "../types/place";
+
+import { api } from "../api";
 
 const SNAP_M = 30; // 핀이 이 거리 안이면 그 장소로 맞춤
 const categories = Object.keys(placeCategories).filter(
@@ -29,6 +31,10 @@ export default function ReportPage() {
   const [memo, setMemo] = useState("");
   const [photo, setPhoto] = useState<string | null>(null);
 
+  const [file, setFile] = useState<File>();
+  const [saving, setSaving] = useState(false);
+  useEffect(() => () => { if (photo) URL.revokeObjectURL(photo); }, [photo]);
+
   const near = nearby(center.x, center.z);
   const snapped = !forceNew && near[0].d < SNAP_M ? near[0] : null;
   const canSubmit = name.trim().length > 0;
@@ -38,25 +44,28 @@ export default function ReportPage() {
     setFocus({ x: SPOTS[id].x, z: SPOTS[id].z });
   };
 
-  const submit = () => {
-    const at = snapped ?? center; // 맞춘 장소가 있으면 그 좌표
-    // shortcut: 백엔드가 없어 이 기기에만 저장, API 생기면 POST로 바꾸기
-    const report = {
-      placeId: snapped?.id ?? null,
-      x: at.x,
-      z: at.z,
-      ...toLatLng(at.x, at.z),
-      category,
-      name: name.trim(),
-      memo: memo.trim(),
-      createdAt: new Date().toISOString(),
-    };
-    const saved = JSON.parse(localStorage.getItem("placeReports") ?? "[]");
-    localStorage.setItem("placeReports", JSON.stringify([...saved, report]));
-    toast.success("제보했어요! 확인되면 지도에 핀이 생겨요");
-    navigate("/", { replace: true });
+  const submit = async () => {
+    if (saving || !canSubmit) return;
+    const at = snapped ?? center;
+    const body = new FormData();
+    if (snapped) body.set("placeId", snapped.id);
+    body.set("x", String(at.x));
+    body.set("z", String(at.z));
+    body.set("category", category);
+    body.set("name", name.trim());
+    body.set("memo", memo.trim());
+    if (file) body.set("photo", file);
+    setSaving(true);
+    try {
+      await api("place-reports", { method: "POST", body });
+      toast.success("제보했어요! 확인되면 지도에 핀이 생겨요");
+      navigate("/", { replace: true });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "제보에 실패했어요.");
+    } finally {
+      setSaving(false);
+    }
   };
-
   return (
     <section className="mx-auto flex h-dvh w-full max-w-[480px] flex-col overflow-y-auto bg-[#F3F3F1] px-5 pt-5 pb-6 font-noto text-[#453731]">
       <header className="flex h-10 items-center gap-3">
@@ -172,12 +181,12 @@ export default function ReportPage() {
           )}
           <input
             type="file"
-            accept="image/*"
+            accept="image/jpeg,image/png,image/gif"
             aria-label="사진 고르기"
             className="sr-only"
             onChange={(e) => {
               const f = e.target.files?.[0];
-              if (f) setPhoto(URL.createObjectURL(f));
+              if (f) { setFile(f); setPhoto(URL.createObjectURL(f)); }
             }}
           />
         </label>
@@ -191,16 +200,16 @@ export default function ReportPage() {
         />
       </div>
       <p className="mt-1 text-[11px] text-[#948B84]">
-        사진을 안 넣으면 3D 캠퍼스에서 이 자리를 찍은 장면이 대신 들어가요
+        JPG, PNG, GIF를 5MB까지 올릴 수 있어요. 사진이 없으면 등록된 장소의 3D 장면을 사용해요.
       </p>
 
       <button
         type="button"
-        disabled={!canSubmit}
+        disabled={!canSubmit || saving}
         onClick={submit}
         className="mt-6 h-13 shrink-0 cursor-pointer rounded-full bg-[#2B2522] font-jua text-lg text-white focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-40"
       >
-        제보하기
+        {saving ? "보내는 중…" : "제보하기"}
       </button>
       <p className="mt-2 text-center text-[11px] text-[#948B84]">
         저장할 때 장소 id와 지도 위경도·3D 좌표가 함께 저장돼요
