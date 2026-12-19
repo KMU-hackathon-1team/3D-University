@@ -18,6 +18,9 @@ export type Place = {
   recommendationCount: number;
   seniorRecommendationCount: number;
   updatedLabel: string;
-  imageUrl?: string;
-  badge?: PlaceBadge;
+  x: number | null;
+  z: number | null;
+  shotId?: string | null;
+  imageUrl?: string | null;
+  badge?: PlaceBadge | null;
 };

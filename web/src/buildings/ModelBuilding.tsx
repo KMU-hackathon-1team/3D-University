@@ -25,6 +25,8 @@ export function ModelBuilding({ files, ground, offsetY = 0, collide = false }: {
       // 재질이 없는 부품은 glTF 기본값(금속 1)이라 새까맣게 보임: 금속성 끄기
       const mat = m.material as THREE.MeshStandardMaterial
       if (mat.isMeshStandardMaterial && !mat.map && mat.metalness >= 0.99) { mat.metalness = 0; mat.roughness = 0.85 }
+      // 모델 벽은 한쪽 면만 있어서 건물 안(속이 빈 모델)에 들어가면 벽이 사라지고 창틀만 떠 보임: 양면으로
+      if (mat.isMaterial) mat.side = THREE.DoubleSide
     })
     return { group, offset: placement([group], ground, offsetY), col: collide ? trimeshOf(group, true) : null }
   }, [gltfs, ground, offsetY, collide])

@@ -17,6 +17,12 @@ class BoardPost {
     String content;
     Instant createdAt = Instant.now();
 
+    Instant updatedAt = createdAt;
+
+    @OneToMany(mappedBy = "post", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("id ASC")
+    List<PostImage> images = new ArrayList<>();
+
     @ElementCollection
     @CollectionTable(name = "post_likes", joinColumns = @JoinColumn(name = "post_id"),
             uniqueConstraints = @UniqueConstraint(columnNames = {"post_id", "visitor"}))

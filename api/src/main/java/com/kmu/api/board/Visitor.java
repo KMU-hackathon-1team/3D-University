@@ -10,8 +10,14 @@ import java.util.UUID;
 
 @Component
 @RequestScope
-class Visitor {
+public class Visitor {
     private final UUID id;
+    private boolean existing;
+
+    public UUID require() {
+        if (!existing) throw new BoardError(401, "INVALID_USER_TOKEN", "사용자 식별 정보가 없거나 유효하지 않습니다.", null);
+        return id;
+    }
 
     Visitor(HttpServletRequest request, HttpServletResponse response) {
         response.setHeader("Cache-Control", "private, no-store");
@@ -19,6 +25,7 @@ class Visitor {
             for (Cookie cookie : request.getCookies()) {
                 if ("campus_visitor".equals(cookie.getName()) &&
                         cookie.getValue().matches("[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}")) {
+                    existing = true;
                     id = UUID.fromString(cookie.getValue());
                     return;
                 }
@@ -30,7 +37,7 @@ class Visitor {
                 .sameSite("Lax").maxAge(Duration.ofDays(365)).build().toString());
     }
 
-    UUID id() {
+    public UUID id() {
         return id;
     }
 }
