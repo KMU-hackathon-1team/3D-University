@@ -64,7 +64,8 @@ export function FitTerrain({ buildings, children }: { buildings: Building[]; chi
   useMemo(() => {
     if (fitted === terrain()) return // 지형 하나에 한 번만 (StrictMode 두 번 실행에도)
     fitted = terrain()
-    fitToSurfaces(withModel.flatMap((b, k) => siteTriangles(loaded[k].map((g) => g.scene), MODELS[b.id], lowestUnder(b.footprint), OFFSET_Y[b.id])))
+    const tris = (body: boolean) => withModel.flatMap((b, k) => siteTriangles(loaded[k].map((g) => g.scene), MODELS[b.id], lowestUnder(b.footprint), OFFSET_Y[b.id], body))
+    fitToSurfaces(tris(false), tris(true))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return <>{children}</>
 }

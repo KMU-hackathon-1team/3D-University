@@ -5,9 +5,8 @@ import { CuboidCollider, CylinderCollider, RigidBody, TrimeshCollider } from '@r
 import * as THREE from 'three'
 import { PLAZAS } from './manual'
 import { capGeometry, contains, mergeSimple, plainMaterial, type Building, type XZ } from '../buildings/kit'
-import { densify, drape, heightAt, onSite } from '../terrain'
+import { densify, drape, heightAt, onModel } from '../terrain'
 import { ownedPaths } from '../buildings/Buildings'
-import { MODELS } from '../buildings/models'
 import type { PathData } from './World'
 
 export type Details = {
@@ -90,8 +89,12 @@ function nearestRoad(roads: PathData[], x: number, z: number) {
 }
 
 /** 폴리라인에서 keep이 거짓인 점을 잘라 여러 토막으로. 경계에서 한 점씩 더 넣어 모델 가장자리와 틈 없이 겹치게 */
-export function clipLine(points: XZ[], keep: (x: number, z: number) => boolean) {
-  const ok = points.map(([x, z]) => keep(x, z))
+export function clipLine(points: XZ[], keep: (x: number, z: number, nx: number, nz: number) => boolean) {
+  // nx, nz: 그 점에서 길에 수직인 단위 방향
+  const ok = points.map(([x, z], i) => {
+    const [ax, az] = points[Math.max(0, i - 1)], [bx, bz] = points[Math.min(points.length - 1, i + 1)], l = Math.hypot(bx - ax, bz - az) || 1
+    return keep(x, z, -(bz - az) / l, (bx - ax) / l)
+  })
   const out: XZ[][] = []
   for (let k = 0; k < points.length - 1; k++) {
     if (!ok[k] && !ok[k + 1]) continue // 구간 양 끝이 다 모델 위면 버림
@@ -108,14 +111,13 @@ console.assert(clipLine([[0, 0], [1, 0], [2, 0], [3, 0], [4, 0]], (x) => x !== 2
 export function Streets({ paths, details, buildings }: { paths: PathData[]; details: Details; buildings: Building[] }) {
   // 3m 간격으로 점을 촘촘히 해서 지형을 따라 휘게
   // GLB 부지(마당·모델 도로) 위와 모델 건물 안은 모델이 길을 갖고 있으니 우리 길은 안 그림 (묻히거나 겹치지 않게)
-  const free = useMemo(() => {
-    const fps = buildings.filter((b) => MODELS[b.id]).map((b) => b.footprint)
-    return (x: number, z: number) => !onSite(x, z) && !fps.some((f) => contains(f, x, z))
-  }, [buildings])
-  const dense = useMemo(() => paths.filter((p) => !ownedPaths.has(p.id)).flatMap((p) => clipLine(densify(p.points, 3), free).map((points) => ({ ...p, points }))), [paths, free])
+  const dense = useMemo(() => paths.filter((p) => !ownedPaths.has(p.id)).flatMap((p) => {
+    const half = ((ROAD_W[p.kind] ?? WALK_W[p.kind] ?? 0) / 2) * 0.7 // 가운데선 말고 길 폭 안쪽까지 봐서 나란히 놓인 모델 도로와도 안 겹치게
+    return clipLine(densify(p.points, 3), (x, z, nx, nz) => !onModel(x, z) && !onModel(x + nx * half, z + nz * half) && !onModel(x - nx * half, z - nz * half)).map((points) => ({ ...p, points }))
+  }), [paths])
   const roads = useMemo(() => dense.filter((p) => ROAD_W[p.kind]), [dense])
   const walks = useMemo(() => dense.filter((p) => WALK_W[p.kind]), [dense])
-  const steps = useMemo(() => paths.filter((p) => p.kind === 'steps' && !ownedPaths.has(p.id) && p.points.every(([x, z]) => free(x, z))), [paths, free])
+  const steps = useMemo(() => paths.filter((p) => p.kind === 'steps' && !ownedPaths.has(p.id) && p.points.every(([x, z]) => !onModel(x, z))), [paths])
 
   const geo = useMemo(() => {
     const asphalt = strip(roads.map((r) => ({ points: r.points, w: ROAD_W[r.kind] })), 0.04)
@@ -233,7 +235,7 @@ const mat = (x: number, y: number, z: number, rotY: number, s = 1) =>
 
 function StreetFurniture({ roads, walks, details, buildings }: { roads: PathData[]; walks: PathData[]; details: Details; buildings: Building[] }) {
   const { lamps, benches } = useMemo(() => {
-    const inBuilding = (x: number, z: number) => onSite(x, z) || buildings.some((b) => contains(b.footprint, x, z))
+    const inBuilding = (x: number, z: number) => onModel(x, z) || buildings.some((b) => contains(b.footprint, x, z))
     const lamps: THREE.Matrix4[] = [], benches: THREE.Matrix4[] = []
     // 가로등: 보행로·교내 찻길 한쪽에 22m 간격 (고속도로·간선도로 제외)
     const lampLines = [...walks.map((p) => ({ p, w: WALK_W[p.kind] })), ...roads.filter((r) => ['service', 'residential', 'unclassified', 'tertiary'].includes(r.kind)).map((p) => ({ p, w: ROAD_W[p.kind] }))]

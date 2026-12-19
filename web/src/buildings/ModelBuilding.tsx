@@ -51,11 +51,11 @@ const NOT_GROUND = /leaves|wood|hedge|twig|tree|rail|fence|vine|brush|ginkgo|roc
  * 건물 모델이 놓일 자리의 부지(마당·도로·계단 GLB) 윗면 삼각형들 (장면 좌표). 건물 본체(첫 파일)·-core는 뺌.
  * 원본 장면은 옮기지 않고 행렬만 읽음
  */
-export function siteTriangles(scenes: THREE.Object3D[], files: string[], ground: number, offsetY?: number) {
+export function siteTriangles(scenes: THREE.Object3D[], files: string[], ground: number, offsetY?: number, body = false) {
   const out: number[] = [], p = new THREE.Vector3()
   const off = placement(scenes, ground, offsetY)
   scenes.forEach((s, k) => {
-    if (k === 0 || files[k].includes('-core')) return
+    if ((k === 0 || files[k].includes('-core')) !== body) return // body면 반대로 건물 본체만
     s.traverse((o) => {
       const m = o as THREE.Mesh
       if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh || NOT_GROUND.test(m.name)) return
