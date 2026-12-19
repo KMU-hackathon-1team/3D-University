@@ -1,6 +1,6 @@
 // OSM·고도 데이터로는 안 나오는 곳을 위성사진·팀원 지적으로 직접 고친 목록
 import type { XZ } from '../buildings/kit'
-import type { PathData } from './World'
+import type { Green, PathData } from './World'
 
 /** 평평한 광장 (지형을 이 높이로 다듬고 포장면을 깜) */
 export const PLAZAS: { name: string; polygon: XZ[] }[] = [
@@ -33,9 +33,29 @@ const REPLACE: Record<number, PathData[]> = {
   ],
 }
 
+/** OSM에 없는 길: 용두리 동상 뒤 산길(위성사진·팀원 스케치). 중간 넓은 곳(pedestrian)은 벤치 쉼터 */
+const EXTRA: PathData[] = [
+  { id: 9_000_001, kind: 'path', points: [[-82, -44], [-84, -56], [-79, -68], [-70, -78]] },
+  { id: 9_000_002, kind: 'pedestrian', points: [[-70, -78], [-58, -90]] },
+  { id: 9_000_003, kind: 'path', points: [[-58, -90], [-46, -104], [-34, -118], [-22, -132]] },
+]
+/** 벤치 쉼터: 위 pedestrian 구간 양옆에 벤치 (Streets에서 그림) */
+export const REST_ID = 9_000_002
+
 export function applyPathFixes(paths: PathData[]) {
-  return paths.flatMap((p) => REPLACE[p.id] ?? [p])
+  return [...paths.flatMap((p) => REPLACE[p.id] ?? [p]), ...EXTRA]
 }
+
+/** 농구장(OSM 432296245) 서쪽·남쪽 인도 쪽 나무 띠 (나무가 띄엄띄엄) */
+export const TREE_PATCHES: Green[] = [
+  { id: 'court-west', kind: 'scrub', polygon: [[-80, 0], [-63, 9], [-81, 40], [-96, 32]] },
+  { id: 'court-south', kind: 'scrub', polygon: [[-84, 42], [-49, 62], [-45, 72], [-86, 50]] },
+]
+/** 농구 골대 [x, z, 백보드가 바라보는 방향(rad)]: 위성사진 코트 2면의 가운데 원에서 ±13m (코트 긴 축 NE-SW) */
+export const HOOPS: [number, number, number][] = [
+  [-49.4, 21.3, Math.atan2(-0.65, 0.76)], [-66.3, 41.1, Math.atan2(0.65, -0.76)],
+  [-32.9, 35.2, Math.atan2(-0.65, 0.76)], [-49.8, 55.0, Math.atan2(0.65, -0.76)],
+]
 
 /**
  * 모델 부지(GLB의 ground 면) 위로 땅이 솟은 격자점: [x, z, 이 높이 이하로]. 경상관·국제관 계단 앞 둔덕, 경상관 서쪽.

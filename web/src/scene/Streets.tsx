@@ -3,7 +3,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { CuboidCollider, CylinderCollider, RigidBody, TrimeshCollider } from '@react-three/rapier'
 import * as THREE from 'three'
-import { LIP_RAMPS, PLAZAS } from './manual'
+import { HOOPS, LIP_RAMPS, PLAZAS, REST_ID } from './manual'
 import { useGLTF } from '@react-three/drei'
 import { capGeometry, contains, mergeSimple, plainMaterial, type Building, type XZ } from '../buildings/kit'
 import { densify, drape, heightAt, onModel, sinkUnder } from '../terrain'
@@ -338,6 +338,13 @@ function StreetFurniture({ roads, walks, details, buildings }: { roads: PathData
       const ox = x + dz * (w / 2 + 0.7), oz = z - dx * (w / 2 + 0.7)
       if (!inBuilding(ox, oz) && benches.length < 250) benches.push(mat(ox, heightAt(ox, oz), oz, Math.atan2(-dz, dx))) // 앉으면 길을 보게
     })
+    // 산길 벤치 쉼터: 넓은 구간 양옆에 5m 간격, 길을 보게
+    for (const p of walks.filter((p) => p.id === REST_ID)) walk(p.points, 5, 2.5, (x, z, dx, dz) => {
+      for (const s of [1, -1]) {
+        const o = WALK_W[p.kind] / 2 + 0.6, ox = x + dz * o * s, oz = z - dx * o * s
+        benches.push(mat(ox, heightAt(ox, oz), oz, Math.atan2(-dz * s, dx * s)))
+      }
+    })
     return { lamps, benches }
   }, [roads, walks, buildings])
 
@@ -371,7 +378,8 @@ function StreetFurniture({ roads, walks, details, buildings }: { roads: PathData
         return <BusShelter key={p.id} x={x} z={z} rotY={Math.atan2(r.dz * r.side, -r.dx * r.side)} />
       })}
       {fountains.map((p) => <Fountain key={p.id} x={p.at[0]} z={p.at[1]} />)}
-      {monuments.map((p) => <Monument key={p.id} x={p.at[0]} z={p.at[1]} />)}
+      {monuments.map((p) => <Dragon key={p.id} x={p.at[0]} z={p.at[1]} />)}
+      {HOOPS.map(([x, z, rotY]) => <Hoop key={`${x},${z}`} x={x} z={z} rotY={rotY} />)}
       {gates.map((p) => {
         const r = nearestRoad(roads, p.at[0], p.at[1])
         return <LiftGate key={p.id} x={p.at[0] - r.dz * (r.w / 2)} z={p.at[1] + r.dx * (r.w / 2)} rotY={Math.atan2(-r.dz, r.dx)} length={r.w} />
@@ -410,12 +418,54 @@ function Fountain({ x, z }: { x: number; z: number }) {
   )
 }
 
-function Monument({ x, z }: { x: number; z: number }) {
+/** 용두리 용 동상: 돌 받침 위에 몸통이 S자로 솟고 머리가 앞(남쪽, 길 쪽)을 봄. 실제처럼 사람 키 몇 배 */
+const DRAGON_BODY = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+  [-3.2, 1.4, 1.2], [-2, 2.6, -0.8], [0, 2, -1.4], [1.8, 3.4, -0.4], [1.2, 5.2, 0.8], [-0.2, 6.6, 1.2], [0.2, 7.6, 2.4],
+].map(([x, y, z]) => new THREE.Vector3(x, y, z))), 48, 0.7, 10)
+function Dragon({ x, z }: { x: number; z: number }) {
+  const bronze = plainMaterial('#5f7d64', { metalness: 0.6, roughness: 0.45 })
+  const gold = plainMaterial('#c9a44a', { metalness: 0.7, roughness: 0.35 })
   return (
     <group position={[x, heightAt(x, z), z]}>
-      <RigidBody type="fixed" colliders={false}><CuboidCollider args={[1.5, 0.5, 1.5]} position={[0, 0.5, 0]} /></RigidBody>
-      <mesh position={[0, 0.4, 0]} material={plainMaterial('#9c968b')} castShadow receiveShadow><boxGeometry args={[3, 0.8, 3]} /></mesh>
-      <mesh position={[0, 2.4, 0]} material={plainMaterial('#d8d2c4')} castShadow><boxGeometry args={[0.9, 3.2, 0.5]} /></mesh>
+      <RigidBody type="fixed" colliders={false}>
+        <CuboidCollider args={[4.5, 0.75, 3]} position={[0, 0.75, 0]} />
+        <CylinderCollider args={[4.5, 3.2]} position={[0, 6, 0.3]} />
+      </RigidBody>
+      <mesh position={[0, 0.35, 0]} material={plainMaterial('#8f8a80')} castShadow receiveShadow><boxGeometry args={[9, 0.7, 6]} /></mesh>
+      <mesh position={[0, 1.05, 0]} material={plainMaterial('#a9a397')} castShadow receiveShadow><boxGeometry args={[7.4, 0.7, 4.6]} /></mesh>
+      <group scale={1.3} position-y={-0.4}>
+      <mesh geometry={DRAGON_BODY} material={bronze} castShadow />
+      {/* 꼬리 끝, 머리(주둥이·뿔·눈) */}
+      <mesh position={[-3.6, 1.3, 1.6]} rotation={[0, 0.6, 1.3]} material={bronze} castShadow><coneGeometry args={[0.6, 1.6, 8]} /></mesh>
+      <group position={[0.2, 7.9, 2.7]} rotation-x={0.25}>
+        <mesh material={bronze} castShadow><boxGeometry args={[1.6, 1.3, 1.8]} /></mesh>
+        <mesh position={[0, -0.25, 1.4]} material={bronze} castShadow><boxGeometry args={[1.2, 0.8, 1.4]} /></mesh>
+        {[-0.45, 0.45].map((s) => (
+          <group key={s}>
+            <mesh position={[s, 1, -0.6]} rotation-x={-0.6} material={gold} castShadow><coneGeometry args={[0.15, 1.3, 6]} /></mesh>
+            <mesh position={[s * 1.25, 0.25, 0.5]} material={gold}><sphereGeometry args={[0.16, 8, 6]} /></mesh>
+          </group>
+        ))}
+      </group>
+      {/* 등지느러미 */}
+      {[0.2, 0.35, 0.5, 0.65, 0.8].map((t) => {
+        const p = DRAGON_BODY.parameters.path.getPointAt(t)
+        return <mesh key={t} position={[p.x, p.y + 0.75, p.z]} material={gold} castShadow><coneGeometry args={[0.25, 0.7, 4]} /></mesh>
+      })}
+      </group>
+    </group>
+  )
+}
+
+/** 농구 골대: 기둥(로컬 -z 뒤쪽) + 백보드 + 림. 로컬 +z가 코트 쪽 */
+function Hoop({ x, z, rotY }: { x: number; z: number; rotY: number }) {
+  return (
+    <group position={[x, heightAt(x, z), z]} rotation-y={rotY}>
+      <RigidBody type="fixed" colliders={false}><CylinderCollider args={[1.6, 0.12]} position={[0, 1.6, -1]} /></RigidBody>
+      <mesh position={[0, 1.6, -1]} material={plainMaterial('#2f4a7a', { metalness: 0.5 })} castShadow><cylinderGeometry args={[0.1, 0.12, 3.2, 8]} /></mesh>
+      <mesh position={[0, 3.1, -0.5]} material={plainMaterial('#2f4a7a', { metalness: 0.5 })}><boxGeometry args={[0.08, 0.08, 1]} /></mesh>
+      <mesh position={[0, 3.3, 0]} material={plainMaterial('#f4f4f0')} castShadow><boxGeometry args={[1.8, 1.05, 0.06]} /></mesh>
+      <mesh position={[0, 3.05, 0.26]} rotation-x={Math.PI / 2} material={plainMaterial('#e0582a', { metalness: 0.4 })}><torusGeometry args={[0.23, 0.02, 6, 16]} /></mesh>
     </group>
   )
 }
