@@ -1,6 +1,6 @@
 // kmu-campus-map 폴더(이 PC에만 있음)의 지형 높이를 우리 격자로 옮겨 public/data/terrain-kmu.json 으로 저장
 // 실행: cd web && node scripts/import-kmu-terrain.mjs [kmu-campus-map 폴더]
-// 주의: 국토지리정보원 자료 기반 높이라 terrain-kmu.json 은 .gitignore (저장소에 올리지 않음). 없으면 앱은 terrain.json(AWS)을 씀
+// 국토지리정보원 자료 기반 높이 (개발 기간에만 GitHub에 둠, 개발 끝나면 기록 지우고 서버에만). 파일이 없으면 앱은 terrain.json(AWS)을 씀
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
