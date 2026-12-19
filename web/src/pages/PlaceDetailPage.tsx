@@ -16,7 +16,6 @@ import { api, put, type Detail } from "../api";
 import { toast } from "sonner";
 import { SPOTS } from "../constants/spots";
 import { placeCategories } from "../constants/placeCategories";
-import { placeInfoById } from "../mocks/placeDetails";
 import storefront from "../assets/images/places/kkulsabal-tteokbokki-storefront.png";
 import catCharacter from "../assets/images/cat-full-body.png";
 import rabbitCharacter from "../assets/images/rabbit-full-body.png";
@@ -56,7 +55,7 @@ export default function PlaceDetailPage() {
     );
   }
 
-  const { place, posts: list, liked } = detail;
+  const { place, posts: list, liked, info } = detail;
 
   async function toggleFavorite() {
     if (saving || !detail) return;
@@ -78,26 +77,25 @@ export default function PlaceDetailPage() {
   }
 
   const isTteokbokki = place.id === "3";
-  const info = placeInfoById[place.id];
 
   const placeInfo = info
     ? [
         {
           label: "대표 메뉴",
-          value: info.menu,
-          description: info.menuDescription,
+          value: info.representativeMenu,
+          description: null,
           Icon: Soup,
         },
         {
           label: "가격대",
-          value: info.price,
-          description: info.priceDescription,
+          value: info.priceRange,
+          description: null,
           Icon: Star,
         },
         {
           label: "영업시간",
-          value: info.hours,
-          description: info.hoursDescription,
+          value: info.businessHours,
+          description: info.hoursNote,
           Icon: Clock,
         },
       ]
@@ -213,11 +211,15 @@ export default function PlaceDetailPage() {
                     {label}
                   </div>
 
-                  <p className="mt-2 text-xs font-bold">{value}</p>
-
-                  <p className="mt-1 text-[10px] leading-relaxed text-[#948B84]">
-                    {description}
+                  <p className="mt-2 wrap-break-word text-xs font-bold">
+                    {value}
                   </p>
+
+                  {description && (
+                    <p className="mt-1 text-[10px] leading-relaxed text-[#948B84]">
+                      {description}
+                    </p>
+                  )}
                 </div>
               ))}
             </div>
