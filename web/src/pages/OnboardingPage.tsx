@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Map, Star } from "lucide-react";
-import type { Role, OnboardingProfile } from "../types/user";
+import { Map, Star, RefreshCw } from "lucide-react";
+import type { Role, Character, OnboardingProfile } from "../types/user";
 import CharacterPreview from "../components/CharacterPreview";
 
 type Props = {
@@ -26,13 +26,14 @@ const roles = [
 export default function OnboardingPage({ onStart }: Props) {
   const [name, setName] = useState("");
   const [role, setRole] = useState<Role | null>(null);
+  const [character, setCharacter] = useState<Character>("rabbit");
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     if (!name.trim() || !role) return;
 
-    onStart({ name: name.trim(), role });
+    onStart({ name: name.trim(), role, character });
   };
 
   return (
@@ -52,17 +53,31 @@ export default function OnboardingPage({ onStart }: Props) {
         </p>
 
         <div className="relative mt-4 h-[216px] shrink-0 overflow-hidden rounded-[28px] bg-[#E9E9E9]">
-          <CharacterPreview />
+          <CharacterPreview character={character} />
 
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="닉네임"
-            maxLength={12}
-            aria-label="캐릭터 이름"
-            autoComplete="off"
-            className="absolute top-3 left-3 z-10 h-9 w-[100px] rounded-full bg-white text-center font-jua text-base outline-none placeholder:text-[#A8A8A8] focus:ring-1 focus:ring-[#568849]"
-          />
+          <div className="absolute top-3 right-3 left-3 z-10 flex items-center justify-between gap-2">
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="닉네임"
+              maxLength={12}
+              aria-label="캐릭터 이름"
+              autoComplete="off"
+              className="h-9 w-[100px] min-w-0 rounded-full bg-white text-center font-jua text-base outline-none placeholder:text-[#A8A8A8] focus:ring-1 focus:ring-[#568849]"
+            />
+
+            <button
+              type="button"
+              onClick={() =>
+                setCharacter((prev) => (prev === "rabbit" ? "cat" : "rabbit"))
+              }
+              aria-label={`캐릭터 변경, 현재 ${character === "rabbit" ? "토끼" : "고양이"}`}
+              className="flex h-9 shrink-0 cursor-pointer touch-manipulation items-center gap-1.5 rounded-full bg-white px-3 font-jua text-xs transition-transform active:scale-95 motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-offset-2"
+            >
+              <RefreshCw size={14} aria-hidden="true" />
+              캐릭터 변경
+            </button>
+          </div>
         </div>
 
         <fieldset className="mt-7">
