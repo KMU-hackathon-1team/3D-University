@@ -52,6 +52,33 @@ class MissionController {
     @ResponseStatus(org.springframework.http.HttpStatus.CREATED)
     public Mission add(@RequestHeader(value="X-Admin-Token", required=false) String token, @RequestBody NewMission n) {
         admin.check(token);
+        return entries.save(new MissionEntry(clean(n))).toMission();
+    }
+
+    private MissionEntry entry(String id) {
+        try {
+            if (id.startsWith("c")) return entries.findById(Long.parseLong(id.substring(1))).orElseThrow();
+        } catch (RuntimeException ignored) {}
+        throw new Failure(404,"MISSION_NOT_FOUND","존재하지 않는 미션입니다.","id");
+    }
+
+    @PutMapping("/{id}")
+    public Mission edit(@RequestHeader(value="X-Admin-Token", required=false) String token,
+                        @PathVariable String id, @RequestBody NewMission n) {
+        admin.check(token);
+        var e = entry(id);
+        e.set(clean(n));
+        return entries.save(e).toMission();
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void delete(@RequestHeader(value="X-Admin-Token", required=false) String token, @PathVariable String id) {
+        admin.check(token);
+        entries.delete(entry(id));
+    }
+
+    private NewMission clean(NewMission n) {
         if (blank(n.title()) || blank(n.name()))
             throw new Failure(400,"INVALID_INPUT","장소 이름과 미션 제목을 써 주세요.","title");
         if (n.x() == null || n.z() == null || Math.abs(n.x()) > 10000 || Math.abs(n.z()) > 10000)
@@ -60,10 +87,9 @@ class MissionController {
             throw new Failure(400,"INVALID_INPUT","설명은 255자까지 쓸 수 있어요.","description");
         if (n.action() == null)
             throw new Failure(400,"INVALID_INPUT","수행 동작을 골라 주세요.","action");
-        var clean = new NewMission(blank(n.spot()) ? "custom" : n.spot().trim(), n.name().trim(),
+        return new NewMission(blank(n.spot()) ? "custom" : n.spot().trim(), n.name().trim(),
                 blank(n.emoji()) ? "📍" : n.emoji().trim(), n.title().trim(),
                 n.description() == null ? "" : n.description().trim(), n.x(), n.z(), n.action());
-        return entries.save(new MissionEntry(clean)).toMission();
     }
 
     static class Failure extends RuntimeException {
