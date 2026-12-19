@@ -1,4 +1,4 @@
-// 바닥(위성사진), 길, 나무, 해(그림자), 건물 이름표
+// 바닥(위성사진), 나무, 해(그림자), 건물 이름표. 길은 Streets.tsx
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame, useLoader } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
@@ -33,45 +33,6 @@ export function Ground({ meta }: { meta: Meta }) {
 
 const WALK = new Set(['footway', 'path', 'pedestrian', 'steps', 'cycleway', 'living_street'])
 const ROAD_W: Record<string, number> = { trunk: 14, primary: 12, secondary: 10, tertiary: 8, residential: 6, unclassified: 6, service: 4.5 }
-
-function ribbon(paths: PathData[], width: (k: string) => number, y: number) {
-  const pos: number[] = []
-  for (const p of paths) {
-    const w = width(p.kind) / 2
-    for (let i = 0; i < p.points.length - 1; i++) {
-      const [ax, az] = p.points[i], [bx, bz] = p.points[i + 1]
-      const l = Math.hypot(bx - ax, bz - az) || 1
-      const nx = (-(bz - az) / l) * w, nz = ((bx - ax) / l) * w
-      const A = [ax + nx, y, az + nz], B = [ax - nx, y, az - nz], C = [bx - nx, y, bz - nz], D = [bx + nx, y, bz + nz]
-      // 위를 보는 면이 되도록 두 방향 모두 넣지 않고 법선을 직접 위로 지정
-      pos.push(...A, ...B, ...C, ...A, ...C, ...D)
-    }
-  }
-  const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(pos.length).fill(0).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3))
-  return g
-}
-
-export function Paths({ paths }: { paths: PathData[] }) {
-  const { walk, road } = useMemo(
-    () => ({
-      walk: ribbon(paths.filter((p) => WALK.has(p.kind)), (k) => (k === 'steps' ? 3 : 2.4), 0.06),
-      road: ribbon(paths.filter((p) => ROAD_W[p.kind]), (k) => ROAD_W[k], 0.04),
-    }),
-    [paths],
-  )
-  return (
-    <>
-      <mesh geometry={road} receiveShadow>
-        <meshStandardMaterial color="#4a4d52" transparent opacity={0.3} side={THREE.DoubleSide} depthWrite={false} polygonOffset polygonOffsetFactor={-1} />
-      </mesh>
-      <mesh geometry={walk} receiveShadow>
-        <meshStandardMaterial color="#d8cdb4" transparent opacity={0.45} side={THREE.DoubleSide} depthWrite={false} polygonOffset polygonOffsetFactor={-2} />
-      </mesh>
-    </>
-  )
-}
 
 /** 숲(wood)·공원 영역에 나무를 흩뿌림. 건물·찻길 위는 피함 */
 export function Trees({ greens, buildings, paths, meta }: { greens: Green[]; buildings: Building[]; paths: PathData[]; meta: Meta }) {
