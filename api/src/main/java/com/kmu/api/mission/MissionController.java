@@ -1,6 +1,6 @@
 package com.kmu.api.mission;
 
-import com.kmu.api.board.Visitor;
+import com.kmu.api.campus.Visitor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -11,7 +11,7 @@ import java.util.*;
 @RequestMapping("/api/missions")
 class MissionController {
     static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
-    static final int RADIUS = 15;
+    static final int RADIUS = 18;
 
     enum Action { PHOTO, VISIT, GREET }
     record Mission(String id, String spot, String name, String emoji, String title, String description,
@@ -33,7 +33,7 @@ class MissionController {
     record Position(Double x, Double z, Action action) {}
     record Item(String id, String spot, String name, String emoji, String title, String description,
                 int x, int z, Action action, Double distanceMeters, boolean nearby,
-                boolean started, boolean done, OffsetDateTime completedAt) {}
+                boolean done, OffsetDateTime completedAt) {}
     record Today(LocalDate date, int totalCount, long doneCount, int radiusMeters,
                  String recommendedId, List<Item> items) {}
     record Completion(String id, boolean done, boolean newlyCompleted, OffsetDateTime completedAt) {}
@@ -82,7 +82,7 @@ class MissionController {
     private Item item(Mission m, Position pos, MissionProgress p) {
         Double d = pos == null ? null : distance(m, pos);
         return new Item(m.id, m.spot, m.name, m.emoji, m.title, m.description, m.x, m.z,
-                m.action, d, d != null && d <= RADIUS, p != null, p != null && p.completedAt != null,
+                m.action, d, d != null && d <= RADIUS, p != null && p.completedAt != null,
                 p == null || p.completedAt == null ? null : p.completedAt.atZoneSameInstant(SEOUL).toOffsetDateTime());
     }
 
@@ -103,21 +103,15 @@ class MissionController {
         return new Today(day, all.size(), all.stream().filter(Item::done).count(), RADIUS, next, shown);
     }
 
-    @PutMapping("/{id}/start")
-    public Item start(@PathVariable String id, @RequestBody Position pos) {
-        Mission m = mission(id);
-        UUID me = visitor.require();
-        checkArrival(m,pos);
-        LocalDate day = LocalDate.now(SEOUL);
+    private MissionProgress progress(UUID me, LocalDate day, String id) {
         var existing = repo.findByVisitorIdAndDayAndMissionId(me,day,id);
-        if (existing.isPresent()) return item(m,pos,existing.get());
+        if (existing.isPresent()) return existing.get();
         try {
-            return item(m,pos,repo.saveAndFlush(new MissionProgress(me,day,id)));
+            return repo.saveAndFlush(new MissionProgress(me,day,id));
         } catch (DataIntegrityViolationException concurrentStart) {
-            return item(m,pos,repo.findByVisitorIdAndDayAndMissionId(me,day,id).orElseThrow(() -> concurrentStart));
+            return repo.findByVisitorIdAndDayAndMissionId(me,day,id).orElseThrow(() -> concurrentStart);
         }
     }
-
     @PutMapping("/{id}/complete")
     public Completion complete(@PathVariable String id, @RequestBody Position pos) {
         Mission m = mission(id);
@@ -126,8 +120,7 @@ class MissionController {
         if (pos.action != m.action)
             throw new Failure(400,"INVALID_ACTION","미션의 수행 동작을 확인해 주세요.","action");
         var now = OffsetDateTime.now(SEOUL);
-        var p = repo.findByVisitorIdAndDayAndMissionId(me,now.toLocalDate(),id)
-                .orElseThrow(() -> new Failure(409,"MISSION_NOT_STARTED","미션을 먼저 시작해 주세요.","id"));
+        var p = progress(me,now.toLocalDate(),id);
         boolean first = repo.finish(p.id,now) == 1;
         var completed = repo.findById(p.id).orElseThrow().completedAt;
         return new Completion(id,true,first,completed.atZoneSameInstant(SEOUL).toOffsetDateTime());

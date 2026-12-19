@@ -10,7 +10,7 @@ import { useGLTF } from '@react-three/drei'
 import { MODELS, OFFSET_Y } from './models'
 import { ModelBuilding, siteTriangles } from './ModelBuilding'
 import { KMU } from '../sceneMode'
-import { Mass, capGeometry, facadeMaterial, mergeSimple, plainMaterial, wallsGeometry, type Building, type XZ } from './kit'
+import { Mass, capGeometry, contains, facadeMaterial, mergeSimple, plainMaterial, wallsGeometry, type Building, type XZ } from './kit'
 
 type CustomModule = {
   default: FC<{ b: Building }>
@@ -37,7 +37,11 @@ class Fallback extends Component<{ b: Building; children: ReactNode }, { failed:
 export function Buildings({ buildings }: { buildings: Building[] }) {
   // GLB 모델 건물(부지·도로 포함, 모델 메시 충돌) + 나머지는 절차 모델
   // 모델 부지 위에 통째로 얹힌 OSM 건물은 빼서 모델과 겹쳐 떠 보이지 않게 (FitTerrain 안에서 그려져 부지 범위가 정해진 뒤)
-  const rest = useMemo(() => buildings.filter((b) => !MODELS[b.id] && !b.footprint.every(([x, z]) => onSite(x, z))), [buildings])
+  const rest = useMemo(() => {
+    const own = buildings.filter((b) => !MODELS[b.id] && !b.footprint.every(([x, z]) => onSite(x, z)))
+    // OSM에서 외곽선이 서로 겹친 건물(후문 쪽 빌라 등)은 작은 쪽을 빼서 벽이 서로 뚫고 나오지 않게
+    return own.filter((b) => !own.some((o) => o !== b && area(o.footprint) > area(b.footprint) && b.footprint.some(([x, z]) => contains(o.footprint, x, z))))
+  }, [buildings])
   return <><ModelsOnly buildings={buildings} />{!KMU && <Procedural buildings={rest} />}</>
 }
 
@@ -50,6 +54,7 @@ function ModelsOnly({ buildings }: { buildings: Building[] }) {
   ))
 }
 
+const area = (fp: XZ[]) => Math.abs(fp.reduce((s, [x, z], i) => s + x * fp[(i + 1) % fp.length][1] - fp[(i + 1) % fp.length][0] * z, 0)) / 2
 const url = (f: string) => import.meta.env.BASE_URL + 'models/' + f
 let fitted: object | null = null
 /**
