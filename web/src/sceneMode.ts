@@ -1,8 +1,10 @@
 /**
- * 장면 모드
- * - 'kmu' (기본): 상세 지형 + 건물·부지·도로 GLB 모델만 (잔디 땅). 우리 OSM 길·계단·나무·절차 건물은 숨김
- * - 'legacy': 예전 장면 (위성 사진 땅, OSM 길·계단·광장·나무·절차 건물). 주소에 ?scene=legacy
+ * 장면 모드 (주소 ?scene=)
+ * - 'full' (기본): 상세 지형(잔디) + 건물·부지·도로 GLB 모델 + 우리 OSM 길·계단·광장·나무·모델 없는 건물
+ * - 'kmu': 상세 지형 + GLB 모델만
+ * - 'legacy': full과 같고 땅만 위성 사진
  */
-export type SceneMode = 'kmu' | 'legacy'
-export const SCENE_MODE: SceneMode = new URLSearchParams(location.search).get('scene') === 'legacy' ? 'legacy' : 'kmu'
+export type SceneMode = 'full' | 'kmu' | 'legacy'
+const q = new URLSearchParams(location.search).get('scene')
+export const SCENE_MODE: SceneMode = q === 'kmu' || q === 'legacy' ? q : 'full'
 export const KMU = SCENE_MODE === 'kmu'

@@ -19,7 +19,7 @@ export function setTerrain(t: Terrain, flats: [number, number][][] = []) {
  * 바깥 BLEND m 안쪽은 원래 경사로 자연스럽게 이어지게 섞음
  */
 const BLEND = 10
-function flatten(poly: [number, number][]) {
+function flatten(poly: [number, number][], at?: number) {
   const t = T!, H = t.nz + 1 + 2 * t.pad
   const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1])
   const i0 = Math.max(0, Math.floor((Math.min(...xs) - BLEND) / t.cellX + t.nx / 2 + t.pad)), i1 = Math.min(W - 1, Math.ceil((Math.max(...xs) + BLEND) / t.cellX + t.nx / 2 + t.pad))
@@ -27,7 +27,7 @@ function flatten(poly: [number, number][]) {
   let sum = 0, n = 0
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (inside(poly, gridX(i), gridZ(j))) { sum += t.heights[j * W + i]; n++ }
   if (!n) return
-  const level = sum / n
+  const level = at ?? sum / n
   for (let j = j0; j <= j1; j++)
     for (let i = i0; i <= i1; i++) {
       const x = gridX(i), z = gridZ(j)
@@ -54,6 +54,11 @@ function edgeDist(poly: [number, number][], x: number, z: number) {
     m = Math.min(m, Math.hypot(x - ax - u * vx, z - az - u * vz))
   }
   return m
+}
+/** 운동장처럼 완전 평지 + 둘레 땅(=주변 길) 높이와 같게: 외곽선 위 평균 높이로 안을 평평하게 */
+export function flattenToEdge(poly: [number, number][]) {
+  const pts = densify([...poly, poly[0]], 2)
+  flatten(poly, pts.reduce((s, [x, z]) => s + heightAt(x, z), 0) / pts.length)
 }
 export const terrain = () => T!
 
@@ -112,4 +117,33 @@ export function drape<G extends { getAttribute(n: string): { array: ArrayLike<nu
   for (let i = 0; i < a.length; i += 3) a[i + 1] += heightAt(a[i], a[i + 2])
   p.needsUpdate = true
   return g
+}
+
+/**
+ * 길 띠(폭 w) 아래 땅을 길 높이로: 가운데선 높이를 길 따라 ±8m 평균으로 다듬고, 폭 안은 그 높이(가로로 평평), 바깥 SIDE m는 원래 땅으로 섞음.
+ * 여러 길이 겹치는 곳(교차로)은 가중 평균
+ */
+const SIDE = 4
+export function carveCorridors(lines: { points: [number, number][]; w: number }[]) {
+  const t = T!, H = t.nz + 1 + 2 * t.pad, h0 = t.heights.slice()
+  const sum = new Float32Array(h0.length), sw = new Float32Array(h0.length), mw = new Float32Array(h0.length)
+  for (const { points, w } of lines) {
+    const p = densify(points, 2), raw = p.map(([x, z]) => heightAt(x, z))
+    const hc = raw.map((_, k) => { let s = 0, n = 0; for (let d = -4; d <= 4; d++) if (raw[k + d] !== undefined) { s += raw[k + d]; n++ } return s / n })
+    const half = w / 2 + 0.3, R = half + SIDE
+    for (let k = 0; k < p.length - 1; k++) {
+      const [ax, az] = p[k], [bx, bz] = p[k + 1], vx = bx - ax, vz = bz - az, L = vx * vx + vz * vz || 1
+      const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - R) / t.cellX + t.nx / 2 + t.pad)), i1 = Math.min(W - 1, Math.ceil((Math.max(ax, bx) + R) / t.cellX + t.nx / 2 + t.pad))
+      const j0 = Math.max(0, Math.floor((Math.min(az, bz) - R) / t.cellZ + t.nz / 2 + t.pad)), j1 = Math.min(H - 1, Math.ceil((Math.max(az, bz) + R) / t.cellZ + t.nz / 2 + t.pad))
+      for (let j = j0; j <= j1; j++)
+        for (let i = i0; i <= i1; i++) {
+          const x = gridX(i), z = gridZ(j), u = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / L))
+          const d = Math.hypot(x - ax - u * vx, z - az - u * vz)
+          if (d >= R) continue
+          const f = d <= half ? 1 : 1 - (d - half) / SIDE, wgt = f * f * (3 - 2 * f), c = j * W + i
+          sum[c] += wgt * (hc[k] + (hc[k + 1] - hc[k]) * u); sw[c] += wgt; mw[c] = Math.max(mw[c], wgt)
+        }
+    }
+  }
+  for (let c = 0; c < h0.length; c++) if (sw[c] > 0) t.heights[c] = h0[c] * (1 - mw[c]) + (sum[c] / sw[c]) * mw[c]
 }

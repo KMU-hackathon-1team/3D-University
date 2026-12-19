@@ -3,7 +3,7 @@ import { Canvas, useThree } from '@react-three/fiber'
 import { Environment, Sky } from '@react-three/drei'
 import { Physics } from '@react-three/rapier'
 import { attachInput, mode as inputMode } from './input'
-import { setTerrain } from './terrain'
+import { carveCorridors, flattenToEdge, setTerrain } from './terrain'
 import { KMU } from './sceneMode'
 import { PLAZAS, applyPathFixes } from './scene/manual'
 import { Buildings } from './buildings/Buildings'
@@ -12,7 +12,8 @@ import type { Building } from './buildings/kit'
 import { Player } from './scene/Player'
 import { FreeCam } from './scene/FreeCam'
 import { BASE, Ground, Labels, Sun, Trees, type Green, type Meta, type PathData } from './scene/World'
-import { Streets, type Details } from './scene/Streets'
+import { ROAD_W, Streets, WALK_W, type Details } from './scene/Streets'
+import { ownedPaths } from './buildings/Buildings'
 
 type Data = { meta: Meta; buildings: Building[]; paths: PathData[]; greens: Green[]; details: Details }
 
@@ -31,9 +32,16 @@ export default function App() {
       fetch(BASE + 'terrain-kmu.json').then((r) => r.json()).catch(() => get('terrain.json'))]).then(([meta, buildings, paths, greens, details, terrain]) => {
       // 다른 요소들이 heightAt을 쓰기 전에. 운동장·코트는 평평하게
       const pitches = details.lines.filter((l: { kind: string }) => l.kind.startsWith('pitch')).map((l: { points: [number, number][] }) => l.points)
+      const fixed = applyPathFixes(paths)
       if (KMU) setTerrain(terrain) // 상세 지형 그대로 (모델이 이 높이에 맞춰져 있음)
-      else setTerrain(terrain, [...pitches, ...PLAZAS.map((p) => p.polygon)])
-      setData({ meta, buildings, paths: applyPathFixes(paths), greens, details })
+      else {
+        setTerrain(terrain, PLAZAS.map((p) => p.polygon))
+        // 찻길·보행로 아래 땅을 길 높이로 깎거나 메움: 땅이 길 위로 튀어나오거나 길이 옆으로 기울지 않게
+        carveCorridors(fixed.filter((p) => !ownedPaths.has(p.id) && (ROAD_W[p.kind] || WALK_W[p.kind])).map((p) => ({ points: p.points, w: ROAD_W[p.kind] ?? WALK_W[p.kind] })))
+        // 운동장·코트: 길을 맞춘 뒤, 둘레 높이로 완전 평지
+        for (const p of pitches) flattenToEdge(p)
+      }
+      setData({ meta, buildings, paths: fixed, greens, details })
     })
   }, [])
 
