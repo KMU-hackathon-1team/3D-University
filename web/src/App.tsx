@@ -108,15 +108,9 @@ export default function App({ places }: { places: Place[] }) {
         <FreeCam />
         {SHOT && data && <Snapshots buildings={data.buildings} ready={done} />}
       </Canvas>
-      <div className="hud">
-        <b>3D 국민대학교</b> · <span className="mode">{mode === 'walk' ? '걷기 모드' : '자유 카메라'}</span><span className="keys"> (F로 전환)</span>
-        <div className="keys">
-          {mode === 'walk'
-            ? '화면 클릭 후 마우스로 시점 · WASD 이동 · Shift 달리기 · Space 점프'
-            : '화면 클릭 후 마우스로 시점 · WASD 이동 · Space/E 위 · Ctrl/Q 아래 · Shift 빠르게'}
-          {' · Esc 마우스 해제'}
-        </div>
-        <div className="attr">© OpenStreetMap contributors{SCENE_MODE === 'legacy' ? ' · Imagery © Esri' : ''}</div>
+      {/* 지도 데이터 출처 (조작 안내 상자는 없앰: 터치 버튼·키보드로 바로 조작) */}
+      <div className="pointer-events-none absolute bottom-1 left-1/2 z-10 -translate-x-1/2 text-[10px] whitespace-nowrap text-white/80 [text-shadow:0_0_3px_rgba(0,0,0,0.6)]">
+        © OpenStreetMap contributors{SCENE_MODE === 'legacy' ? ' · Imagery © Esri' : ''}
       </div>
       <button
         type="button"

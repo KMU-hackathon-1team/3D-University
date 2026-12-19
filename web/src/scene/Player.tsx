@@ -27,7 +27,8 @@ export function greet() { greetingUntil = performance.now() + 1200 }
 
 export function Player() {
   const body = useRef<RapierRigidBody>(null)
-  const { world } = useRapier()
+  const { world, rapier } = useRapier()
+  const born = useRef(0) // 시작 후 지난 프레임 수
   const { camera } = useThree()
   const vy = useRef(0)
   const camY = useRef<number | null>(null)
@@ -76,6 +77,12 @@ export function Player() {
     controller.computeColliderMovement(rb.collider(0), { x: dir.x, y: vy.current * dt, z: dir.z })
     const m = controller.computedMovement()
     const p = rb.translation()
+    // 시작 직후 2초 동안: 땅 높이(+2m)보다 높은 모델 바닥(본부관 앞 단 등) 아래에 갇혔으면 그 위로 올림 (모델 충돌체가 늦게 생겨도)
+    if (born.current++ < 120) {
+      const top = world.castRay(new rapier.Ray({ x: SPAWN.x, y: heightAt(SPAWN.x, SPAWN.z) + 20, z: SPAWN.z }, { x: 0, y: -1, z: 0 }), 40, true, rapier.QueryFilterFlags.EXCLUDE_KINEMATIC)
+      const y = top && heightAt(SPAWN.x, SPAWN.z) + 20 - top.timeOfImpact + 1
+      if (y && y > SPAWN.y) { SPAWN.y = y; rb.setNextKinematicTranslation({ ...SPAWN }); return }
+    }
     let next = { x: p.x + m.x, y: p.y + m.y, z: p.z + m.z }
     if (next.y < heightAt(next.x, next.z) - 10) next = { ...SPAWN } // 떨어지면 리스폰
     rb.setNextKinematicTranslation(next)
