@@ -15,7 +15,8 @@ body,
   font-family: system-ui, sans-serif;
 }
 .hud {
-  position: fixed;
+  position: absolute;
+  right: 64px;
   left: 12px;
   top: 12px;
   padding: 8px 12px;
