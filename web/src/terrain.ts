@@ -169,16 +169,22 @@ export function onSite(x: number, z: number) {
   const i = Math.round(x / T.cellX + T.nx / 2 + T.pad), j = Math.round(z / T.cellZ + T.nz / 2 + T.pad)
   return i >= 0 && j >= 0 && i < W && !!site[j * W + i]
 }
-export function fitToSurfaces(tris: ArrayLike<number>) {
-  const t = T!, H = t.nz + 1 + 2 * t.pad, N = W * H, h = t.heights
-  const top = new Float32Array(N).fill(Infinity)
+let body: Uint8Array | null = null
+/** (x, z)가 GLB 모델(부지·모델 도로·건물 본체) 위나 안인지: 우리 길을 그리지 않을 곳 */
+export function onModel(x: number, z: number) {
+  if (!site || !body || !T) return false
+  const i = Math.round(x / T.cellX + T.nx / 2 + T.pad), j = Math.round(z / T.cellZ + T.nz / 2 + T.pad), c = j * W + i
+  return i >= 0 && j >= 0 && i < W && (!!site[c] || !!body[c])
+}
+/** 삼각형들이 덮는 격자점마다 put(i, j, 높이). upOnly면 누운 면만 */
+function raster(tris: ArrayLike<number>, upOnly: boolean, put: (i: number, j: number, y: number) => void) {
+  const t = T!
   const fi = (x: number) => x / t.cellX + t.nx / 2 + t.pad, fj = (z: number) => z / t.cellZ + t.nz / 2 + t.pad
-  const put = (i: number, j: number, y: number) => { if (i >= 0 && j >= 0 && i < W && j < H) { const c = j * W + i; if (y < top[c]) top[c] = y } }
   for (let k = 0; k + 8 < tris.length; k += 9) {
     const ax = tris[k], ay = tris[k + 1], az = tris[k + 2], bx = tris[k + 3], by = tris[k + 4], bz = tris[k + 5], cx = tris[k + 6], cy = tris[k + 7], cz = tris[k + 8]
     const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az
     const ny = uz * vx - ux * vz, nl = Math.hypot(uy * vz - uz * vy, ny, ux * vy - uy * vx)
-    if (!nl || Math.abs(ny) / nl < 0.5) continue // 벽·옆면은 빼고 바닥처럼 누운 면만
+    if (!nl || (upOnly && Math.abs(ny) / nl < 0.5)) continue // 벽·옆면은 빼고 바닥처럼 누운 면만
     // 격자보다 작은 삼각형도 빠지지 않게 무게중심을 가까운 격자점에
     put(Math.round(fi((ax + bx + cx) / 3)), Math.round(fj((az + bz + cz) / 3)), (ay + by + cy) / 3)
     const i0 = Math.ceil(fi(Math.min(ax, bx, cx))), i1 = Math.floor(fi(Math.max(ax, bx, cx)))
@@ -191,6 +197,15 @@ export function fitToSurfaces(tris: ArrayLike<number>) {
         if (s >= -1e-4 && r >= -1e-4 && s + r <= 1 + 1e-4) put(i, j, ay + s * uy + r * vy)
       }
   }
+}
+/** bodyTris: 건물 본체 삼각형 (땅은 안 맞추고 onModel 범위에만 넣음) */
+export function fitToSurfaces(tris: ArrayLike<number>, bodyTris: ArrayLike<number> = []) {
+  const t = T!, H = t.nz + 1 + 2 * t.pad, N = W * H, h = t.heights
+  const top = new Float32Array(N).fill(Infinity)
+  const inGrid = (i: number, j: number) => i >= 0 && j >= 0 && i < W && j < H
+  raster(tris, true, (i, j, y) => { if (inGrid(i, j)) { const c = j * W + i; if (y < top[c]) top[c] = y } })
+  body = new Uint8Array(N)
+  raster(bodyTris, false, (i, j) => { if (inGrid(i, j)) body![j * W + i] = 1 })
   // 덮인 점은 높이차(d), 바깥은 고리 단위로 이웃 평균을 퍼뜨림
   const d = new Float32Array(N), ring = new Int8Array(N).fill(-1)
   let front: number[] = []
