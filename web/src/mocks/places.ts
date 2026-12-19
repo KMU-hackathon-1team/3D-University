@@ -1,0 +1,52 @@
+import type { Place } from "../types/place";
+
+export const places: Place[] = [
+  {
+    id: "1",
+    name: "플레이스엔",
+    category: "food",
+    description: "만원대 맛집 · 교내 명당",
+    recommendationCount: 32,
+    seniorRecommendationCount: 24,
+    updatedLabel: "오늘 확인",
+    badge: "senior",
+  },
+  {
+    id: "2",
+    name: "지하세계",
+    category: "food",
+    description: "제육 · 부대찌개 · 정문 앞",
+    recommendationCount: 27,
+    seniorRecommendationCount: 19,
+    updatedLabel: "어제 확인",
+    badge: "senior",
+  },
+  {
+    id: "3",
+    name: "꿀사발 떡볶이",
+    category: "food",
+    description: "국물떡볶이 · 정문 건너편",
+    recommendationCount: 19,
+    seniorRecommendationCount: 12,
+    updatedLabel: "2일 전 확인",
+    badge: "hot",
+  },
+  {
+    id: "4",
+    name: "천원의 아침",
+    category: "food",
+    description: "학식 아침 · 1,000원",
+    recommendationCount: 15,
+    seniorRecommendationCount: 9,
+    updatedLabel: "3일 전 확인",
+  },
+  {
+    id: "5",
+    name: "정릉시장",
+    category: "food",
+    description: "시장 간식 · 수업 후",
+    recommendationCount: 6,
+    seniorRecommendationCount: 4,
+    updatedLabel: "등록 5일째",
+  },
+];

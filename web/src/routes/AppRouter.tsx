@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import App from "../App";
 import MainLayout from "../layouts/MainLayout";
 import OnboardingPage from "../pages/OnboardingPage";
+import BoardPage from "../pages/BoardPage";
 import type { OnboardingProfile } from "../types/user";
 
 export default function AppRouter() {
@@ -38,10 +39,7 @@ export default function AppRouter() {
             </div>
           }
         />
-        <Route
-          path="/board"
-          element={<div className="p-6 font-jua text-xl">게시판</div>}
-        />
+        <Route path="/board" element={<BoardPage />} />
         <Route
           path="/mypage"
           element={<div className="p-6 font-jua text-xl">내 정보</div>}
