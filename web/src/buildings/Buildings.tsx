@@ -2,10 +2,12 @@
 // - custom/<type>-<osmId>-<이름>.tsx 파일이 있으면 그 건물은 그 컴포넌트로 그림 (등록 불필요, 파일명으로 자동 연결)
 // - 없으면 기본 모양(창문 외벽 + 평지붕 + 난간)으로, 전부 합쳐서 한 번에 그림
 // - 충돌체는 모든 건물의 외곽선 돌출을 하나로 합친 것 (custom 파일의 meta.height가 있으면 그 높이)
-import { Component, useMemo, type FC, type ReactNode } from 'react'
+import { Component, Suspense, useMemo, type FC, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { RigidBody, TrimeshCollider } from '@react-three/rapier'
 import { buildingBase, lowestUnder } from '../terrain'
+import { MODELS, OFFSET_Y } from './models'
+import { ModelBuilding } from './ModelBuilding'
 import { Mass, capGeometry, facadeMaterial, mergeSimple, plainMaterial, wallsGeometry, type Building, type XZ } from './kit'
 
 type CustomModule = {
@@ -31,13 +33,14 @@ class Fallback extends Component<{ b: Building; children: ReactNode }, { failed:
 }
 
 export function Buildings({ buildings }: { buildings: Building[] }) {
-  const generic = useMemo(() => buildings.filter((b) => !custom.has(b.id)), [buildings])
+  const generic = useMemo(() => buildings.filter((b) => !custom.has(b.id) && !MODELS[b.id]), [buildings])
   // 비탈: 1층 바닥 = 외곽선 아래 가장 높은 땅 (안 묻힘), 낮은 쪽은 기단 벽을 가장 낮은 땅까지 내림 (안 뜸)
   const fpOf = (b: Building) => custom.get(b.id)?.meta?.footprint ?? b.footprint
-  const base = useMemo(() => new Map(buildings.map((b) => [b.id, buildingBase(fpOf(b))])), [buildings])
+  // GLB 모델 건물은 모델 자체에 기단이 있어서 가장 낮은 땅이 바닥
+  const base = useMemo(() => new Map(buildings.map((b) => [b.id, MODELS[b.id] ? lowestUnder(fpOf(b)) : buildingBase(fpOf(b))])), [buildings])
   const plinth = useMemo(() => {
     // 필로티처럼 충돌 범위를 직접 정한 건물은 아래가 뚫려 있어야 하므로 기단 없음
-    const parts = buildings.filter((b) => !custom.get(b.id)?.meta?.collider).flatMap((b) => {
+    const parts = buildings.filter((b) => !custom.get(b.id)?.meta?.collider && !MODELS[b.id]).flatMap((b) => {
       const fp = fpOf(b), y = base.get(b.id)!, drop = y - lowestUnder(fp)
       return drop > 0.05 ? [wallsGeometry(fp, -drop - 0.5, 0).translate(0, y, 0)] : []
     })
@@ -60,7 +63,7 @@ export function Buildings({ buildings }: { buildings: Building[] }) {
     const parts = buildings.flatMap((b) => {
       const meta = custom.get(b.id)?.meta
       const own = meta?.collider?.(b)
-      const drop = own ? 0 : base.get(b.id)! - lowestUnder(meta?.footprint ?? b.footprint) + 0.5
+      const drop = own || MODELS[b.id] ? 0 : base.get(b.id)! - lowestUnder(meta?.footprint ?? b.footprint) + 0.5
       const solids = [{ footprint: meta?.footprint ?? b.footprint, bottom: own?.bottom ?? 0, height: own?.height ?? meta?.height ?? b.height }, ...(meta?.extra ?? []).map((e) => ({ ...e, bottom: 0 }))]
       const y = base.get(b.id)!
       return solids.flatMap((s) => [
@@ -89,8 +92,13 @@ export function Buildings({ buildings }: { buildings: Building[] }) {
         </group>
       )}
       {plinth && <mesh geometry={plinth} material={facadeMaterial({ wall: '#c7c1b4', glass: '#4b5f72', frame: '#b5afa2', ratio: 0.45 })} castShadow receiveShadow />}
+      {buildings.filter((b) => MODELS[b.id]).map((b) => (
+        <Fallback key={b.id} b={b}>
+          <Suspense fallback={null}><ModelBuilding files={MODELS[b.id]} ground={base.get(b.id)!} offsetY={OFFSET_Y[b.id]} /></Suspense>
+        </Fallback>
+      ))}
       {buildings.map((b) => {
-        const C = custom.get(b.id)?.default
+        const C = MODELS[b.id] ? undefined : custom.get(b.id)?.default
         return C ? <group key={b.id} position-y={base.get(b.id)}><Fallback b={b}><C b={b} /></Fallback></group> : null
       })}
     </>
