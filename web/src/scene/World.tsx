@@ -1,8 +1,8 @@
 // 바닥(위성사진), 나무, 해(그림자), 건물 이름표. 길은 Streets.tsx
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import { useFrame, useLoader } from '@react-three/fiber'
+import { useFrame, useLoader, useThree } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
-import { RigidBody, TrimeshCollider } from '@react-three/rapier'
+import { RigidBody, TrimeshCollider, useRapier } from '@react-three/rapier'
 import { gridX, gridZ, heightAt, buildingBase, terrain } from '../terrain'
 import * as THREE from 'three'
 import { centroid, contains, type Building, type XZ } from '../buildings/kit'
@@ -150,26 +150,61 @@ export function Sun() {
   )
 }
 
+const LABEL_RANGE = 250
+const _v = new THREE.Vector3(), _d = new THREE.Vector3()
+
+/**
+ * 건물 이름표: 그 건물이 지금 화면에서 실제로 보일 때만 표시.
+ * 거리·화면 밖은 매 프레임, 가림 여부는 물리 엔진 광선(카메라 → 건물 지붕 가운데·모서리들)으로 프레임마다 몇 개씩 돌아가며 검사
+ */
 export function Labels({ buildings }: { buildings: Building[] }) {
+  const { camera } = useThree()
+  const { world, rapier } = useRapier()
   const named = useMemo(
     () => buildings.filter((b) => b.name).map((b) => {
-      const [cx, cz] = centroid(b.footprint)
-      return { id: b.id, name: b.name!, pos: new THREE.Vector3(cx, buildingBase(b.footprint) + b.height + 6, cz) }
+      const fp = b.footprint
+      const [cx, cz] = centroid(fp)
+      const base = buildingBase(fp), top = base + b.height
+      // 보이는지 확인할 점들: 지붕 가운데 위, 모서리를 바깥으로 1.5m 밀어 위·아래 높이
+      const samples = [new THREE.Vector3(cx, top + 0.6, cz)]
+      for (const [x, z] of fp) {
+        const dx = x - cx, dz = z - cz, l = Math.hypot(dx, dz) || 1
+        const ox = x + (dx / l) * 1.5, oz = z + (dz / l) * 1.5
+        samples.push(new THREE.Vector3(ox, base + 2, oz), new THREE.Vector3(ox, top - 1, oz))
+      }
+      return { id: b.id, name: b.name!, pos: new THREE.Vector3(cx, top + 6, cz), samples, seen: false }
     }),
     [buildings],
   )
   const refs = useRef<(HTMLDivElement | null)[]>([])
+  const turn = useRef(0)
+  const frustum = useMemo(() => new THREE.Frustum(), [])
+  const m = useMemo(() => new THREE.Matrix4(), [])
   useFrame(() => {
+    const eye = camera.position
+    const visibleFrom = (p: THREE.Vector3) => {
+      _d.copy(p).sub(eye)
+      const dist = _d.length()
+      _d.divideScalar(dist)
+      const hit = world.castRay(new rapier.Ray(eye, _d), dist, true, rapier.QueryFilterFlags.EXCLUDE_KINEMATIC)
+      return !hit || hit.timeOfImpact > dist - 0.5
+    }
+    // 가림 검사는 프레임마다 3개씩 돌아가며 (성능)
+    for (let k = 0; k < Math.min(3, named.length); k++) {
+      const l = named[turn.current++ % named.length]
+      l.seen = l.pos.distanceTo(eye) < LABEL_RANGE && l.samples.some(visibleFrom)
+    }
+    frustum.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     named.forEach((l, i) => {
       const el = refs.current[i]
-      if (el) el.style.display = l.pos.distanceTo(focus) < 180 ? 'block' : 'none'
+      if (el) el.style.display = l.seen && l.pos.distanceTo(eye) < LABEL_RANGE && frustum.containsPoint(_v.copy(l.pos)) ? 'block' : 'none'
     })
   })
   return (
     <>
       {named.map((l, i) => (
         <Html key={l.id} position={l.pos} center zIndexRange={[10, 0]}>
-          <div ref={(el) => { refs.current[i] = el }} className="label">{l.name}</div>
+          <div ref={(el) => { refs.current[i] = el }} className="label" style={{ display: 'none' }}>{l.name}</div>
         </Html>
       ))}
     </>

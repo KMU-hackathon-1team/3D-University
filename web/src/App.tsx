@@ -46,9 +46,9 @@ export default function App() {
                 <Buildings buildings={data.buildings} />
                 <Streets paths={data.paths} details={data.details} buildings={data.buildings} />
                 <Player />
+                <Labels buildings={data.buildings} />
               </Physics>
               <Trees greens={data.greens} buildings={data.buildings} paths={data.paths} meta={data.meta} />
-              <Labels buildings={data.buildings} />
             </>
           )}
         </Suspense>
