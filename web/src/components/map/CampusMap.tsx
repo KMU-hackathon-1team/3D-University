@@ -76,6 +76,7 @@ export function CampusShapes({ data, labels = true }: { data: CampusData; labels
 
 export default function CampusMap({ focus, children, onScroll, className = "" }: Props) {
   const box = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const data = useCampusData();
 
   const pos: Pos = (x, z) => ({ left: (x + (data?.w ?? 0) / 2) * PX, top: (z + (data?.h ?? 0) / 2) * PX });
@@ -99,7 +100,22 @@ export default function CampusMap({ focus, children, onScroll, className = "" }:
     <div
       ref={box}
       onScroll={onScroll && (() => onScroll(center()))}
-      className={`overflow-auto overscroll-contain bg-[#EAF2E6] [scrollbar-width:none] ${className}`}
+      // 마우스로 끌어서 지도 옮기기 (터치는 원래 스크롤로 움직임)
+      onPointerDown={(e) => { if (e.pointerType === "mouse" && e.button === 0) drag.current = { x: e.clientX, y: e.clientY, moved: false }; }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d || !box.current) return;
+        const dx = e.clientX - d.x, dy = e.clientY - d.y;
+        if (!d.moved && Math.hypot(dx, dy) < 4) return;
+        if (!d.moved) box.current.setPointerCapture(e.pointerId);
+        d.moved = true;
+        box.current.scrollBy(-dx, -dy);
+        d.x = e.clientX;
+        d.y = e.clientY;
+      }}
+      onPointerUp={() => { if (!drag.current?.moved) drag.current = null; }}
+      onClickCapture={(e) => { if (drag.current?.moved) e.stopPropagation(); drag.current = null; }}
+      className={`cursor-grab overflow-auto overscroll-contain bg-[#EAF2E6] select-none [scrollbar-width:none] active:cursor-grabbing ${className}`}
     >
       <div className="relative" style={{ width: data.w * PX, height: data.h * PX }}>
         <svg
