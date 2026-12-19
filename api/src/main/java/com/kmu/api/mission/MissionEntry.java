@@ -11,6 +11,8 @@ class MissionEntry {
     int x, z;
     @Enumerated(EnumType.STRING)
     MissionController.Action action;
+    @OneToOne(fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
+    com.kmu.api.campus.ReportPhoto photo; // 미션 사진 (관리 페이지에서 올리거나 3D 장면을 찍어 넣음)
 
     protected MissionEntry() {}
 
@@ -24,6 +26,7 @@ class MissionEntry {
     }
 
     MissionController.Mission toMission() {
-        return new MissionController.Mission("c" + id, spot, name, emoji, title, description, x, z, action);
+        return new MissionController.Mission("c" + id, spot, name, emoji, title, description, x, z, action,
+                photo == null ? null : "/api/missions/c" + id + "/photo");
     }
 }

@@ -8,6 +8,7 @@ import { api, type Detail, type Pin } from "../api";
 import type { Place } from "../types/place";
 import MapPick from "../components/admin/MapPick";
 import AdminTokenInput, { adminHeaders } from "../components/admin/AdminToken";
+import ShotFrame, { type ShotTarget } from "../components/admin/ShotFrame";
 import { placeCategories } from "../constants/placeCategories";
 import { SPOTS } from "../constants/spots";
 
@@ -29,7 +30,7 @@ export default function AdminPostPage() {
   const [fileKey, setFileKey] = useState(0);
   const [posts, setPosts] = useState<Record<string, Detail["posts"]>>({});
   const [pins, setPins] = useState<Pin[]>([]);
-  const [shooting, setShooting] = useState<{ id: string; x: number; z: number } | null>(null);
+  const [shooting, setShooting] = useState<ShotTarget | null>(null);
 
   const load = async () => {
     try {
@@ -44,19 +45,6 @@ export default function AdminPostPage() {
   };
   useEffect(() => { load(); }, []);
 
-  // 3D 장면 사진: /explore?shot=… 을 iframe 으로 띄우면 찍어서 올리고 알려 줌
-  useEffect(() => {
-    if (!shooting) return;
-    const done = (ok: boolean) => {
-      toast[ok ? "success" : "error"](ok ? "3D 장면 사진을 넣었어요." : "3D 사진을 넣지 못했어요. 토큰을 확인해 주세요.");
-      setShooting(null);
-      load();
-    };
-    const onMessage = (e: MessageEvent) => { if (e.origin === location.origin && e.data?.shot === shooting.id) done(!!e.data.ok); };
-    window.addEventListener("message", onMessage);
-    const timer = setTimeout(() => done(false), 120000);
-    return () => { window.removeEventListener("message", onMessage); clearTimeout(timer); };
-  }, [shooting]);
 
   const token = () => ({ "X-Admin-Token": adminHeaders()["X-Admin-Token"] });
   const call = async (path: string, init: RequestInit, ok: string) => {
@@ -97,7 +85,7 @@ export default function AdminPostPage() {
       await api(`places/${place.id}/posts`, { method: "POST", headers, body });
       toast.success(`${place.name}에 글을 남겼어요.`);
       if (photo) await upload(place.id, photo).catch(() => toast.error("사진은 올리지 못했어요. JPG·PNG·GIF 5MB 이하만 돼요."));
-      else if (!near) setShooting({ id: place.id, x: place.x!, z: place.z! });
+      else if (!near) setShooting({ id: place.id, x: place.x!, z: place.z!, to: "places" });
       setText("");
       setName("");
       setPhoto(null);
@@ -148,12 +136,7 @@ export default function AdminPostPage() {
         </button>
       </form>
 
-      {shooting && (
-        <section className="space-y-1">
-          <p className="text-sm">3D 장면 사진을 찍는 중이에요… (최대 1분쯤)</p>
-          <iframe title="3D 사진 찍기" className="h-48 w-full rounded-lg border" src={`/explore?shot=${encodeURIComponent(shooting.id)}&x=${shooting.x}&z=${shooting.z}`} />
-        </section>
-      )}
+      {shooting && <ShotFrame target={shooting} onDone={() => { setShooting(null); load(); }} />}
 
       <section className="space-y-3">
         <h2 className="font-bold">장소·글 {places.length}곳</h2>
@@ -176,7 +159,7 @@ export default function AdminPostPage() {
                   if (f) upload(p.id, f).then(() => { toast.success("사진을 바꿨어요."); load(); }, (err) => toast.error(err.message));
                 }} />
               </label>
-              <button type="button" className="rounded border px-2 py-1" disabled={!!shooting || p.x == null} onClick={() => setShooting({ id: p.id, x: p.x!, z: p.z! })}>3D 사진 찍기</button>
+              <button type="button" className="rounded border px-2 py-1" disabled={!!shooting || p.x == null} onClick={() => setShooting({ id: p.id, x: p.x!, z: p.z!, to: "places" })}>3D 사진 찍기</button>
               <button type="button" className="rounded border border-red-300 px-2 py-1 text-red-600" onClick={() => {
                 if (confirm(`${p.name} 장소와 글을 모두 지울까요?`)) call(`places/${p.id}`, { method: "DELETE", headers: token() }, "장소를 지웠어요.");
               }}>장소 삭제</button>

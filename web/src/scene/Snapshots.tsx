@@ -1,6 +1,6 @@
 // /explore?shot : 장소마다 그 자리에서 가장 가까운 건물 쪽을 본 장면을 찍어 public/shots/<id>.jpg 로 저장 (개발 서버 전용, vite.config의 save-shots)
 // 사진이 없는 장소는 장소 상세에서 이 사진을 대신 씀
-// /explore?shot=<장소 id>&x=&z= : 그 장소 하나만 찍어 서버(/api/places/<id>/photo)에 올리고 부모 창(/admin/posts)에 알림
+// /explore?shot=<id>&to=places|missions&x=&z= : 그 자리 하나만 찍어 서버(/api/<to>/<id>/photo)에 올리고 부모 창(관리 페이지)에 알림
 import { useEffect } from 'react'
 import { useThree } from '@react-three/fiber'
 import type * as THREE from 'three'
@@ -14,6 +14,7 @@ const params = new URLSearchParams(location.search)
 export const SHOT = params.has('shot')
 // 관리 페이지가 새 장소 사진으로 찍어 달라고 할 때 (하나만)
 const ONE = params.get('shot') ? { id: params.get('shot')!, name: '', x: Number(params.get('x')), z: Number(params.get('z')) } : null
+const TO = params.get('to') === 'missions' ? 'missions' : 'places' // 장소 사진 또는 미션 사진
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 export function Snapshots({ buildings, ready }: { buildings: Building[]; ready: boolean }) {
@@ -45,7 +46,7 @@ export function Snapshots({ buildings, ready }: { buildings: Building[]; ready: 
         if (ONE) {
           const body = new FormData()
           if (blob) body.append('photo', blob, 'shot.jpg')
-          const res = blob && await fetch(`/api/places/${encodeURIComponent(id)}/photo`, {
+          const res = blob && await fetch(`/api/${TO}/${encodeURIComponent(id)}/photo`, {
             method: 'POST', body, credentials: 'include', headers: { 'X-Admin-Token': localStorage.getItem('adminToken') ?? '' },
           }).catch(() => null)
           window.parent.postMessage({ shot: id, ok: !!res?.ok }, location.origin)

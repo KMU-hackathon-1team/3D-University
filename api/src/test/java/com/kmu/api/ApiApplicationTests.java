@@ -230,6 +230,9 @@ class ApiApplicationTests {
         mvc.perform(put("/api/missions/" + m).contentType("application/json")
                 .content("{\"name\":\"정문\",\"title\":\"바뀐 제목\",\"x\":95,\"z\":214,\"action\":\"PHOTO\"}"))
                 .andExpect(jsonPath("$.title").value("바뀐 제목")).andExpect(jsonPath("$.action").value("PHOTO"));
+        mvc.perform(multipart("/api/missions/" + m + "/photo").file("photo", out.toByteArray()))
+                .andExpect(jsonPath("$.imageUrl").value("/api/missions/" + m + "/photo"));
+        mvc.perform(get("/api/missions/" + m + "/photo")).andExpect(content().bytes(out.toByteArray()));
         mvc.perform(delete("/api/missions/" + m)).andExpect(status().isNoContent());
         mvc.perform(delete("/api/missions/" + m)).andExpect(status().isNotFound());
     }

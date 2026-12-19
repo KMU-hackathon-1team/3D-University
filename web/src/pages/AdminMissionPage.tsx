@@ -6,6 +6,7 @@ import { api, type Mission, type Today } from "../api";
 import { SPOTS } from "../constants/spots";
 import MapPick from "../components/admin/MapPick";
 import AdminTokenInput, { adminHeaders } from "../components/admin/AdminToken";
+import ShotFrame, { type ShotTarget } from "../components/admin/ShotFrame";
 
 const empty = { spot: "", name: "", emoji: "📍", title: "", description: "", action: "VISIT" };
 const START = { x: 70, z: 60 };
@@ -18,6 +19,14 @@ export default function AdminMissionPage() {
   const [focus, setFocus] = useState(START);
   const [at, setAt] = useState(START);
   const [editing, setEditing] = useState<string | null>(null); // 고치는 중인 미션 id
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [fileKey, setFileKey] = useState(0);
+  const [shooting, setShooting] = useState<ShotTarget | null>(null);
+  const upload = (id: string, file: File) => {
+    const body = new FormData();
+    body.append("photo", file);
+    return api(`missions/${id}/photo`, { method: "POST", headers: { "X-Admin-Token": adminHeaders()["X-Admin-Token"] }, body });
+  };
   const load = () => api<Today>("missions").then((t) => setList(t.items)).catch(() => toast.error("미션을 불러오지 못했어요."));
   useEffect(() => { load(); }, []);
 
@@ -32,11 +41,16 @@ export default function AdminMissionPage() {
     e.preventDefault();
     setSaving(true);
     try {
-      await api(editing ? `missions/${editing}` : "missions", {
+      const saved = await api<Mission>(editing ? `missions/${editing}` : "missions", {
         method: editing ? "PUT" : "POST", headers: adminHeaders(),
         body: JSON.stringify({ ...form, x: Math.round(at.x), z: Math.round(at.z) }),
       });
       toast.success(editing ? "미션을 고쳤어요." : "미션을 추가했어요.");
+      // 사진을 고르면 그 사진, 새 미션인데 안 고르면 그 자리 3D 장면
+      if (photo) await upload(saved.id, photo).catch(() => toast.error("사진은 올리지 못했어요. JPG·PNG·GIF 5MB 이하만 돼요."));
+      else if (!editing) setShooting({ id: saved.id, x: saved.x, z: saved.z, to: "missions" });
+      setPhoto(null);
+      setFileKey((k) => k + 1);
       setForm(empty);
       setEditing(null);
       load();
@@ -88,6 +102,9 @@ export default function AdminMissionPage() {
             <option value="GREET">인사</option>
           </select>
         </label>
+        <label className="block">사진 (선택, 안 고르면 새 미션은 3D 장면을 찍어 넣어요)
+          <input key={fileKey} type="file" accept="image/jpeg,image/png,image/gif" className={input} onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />
+        </label>
         <button disabled={saving} className="w-full rounded-full bg-green-600 py-3 font-bold text-white disabled:opacity-50">
           {saving ? "저장 중…" : editing ? `${editing} 미션 고치기` : "미션 추가"}
         </button>
@@ -95,12 +112,15 @@ export default function AdminMissionPage() {
           <button type="button" className="w-full rounded-full border py-2" onClick={() => { setEditing(null); setForm(empty); }}>고치기 취소</button>
         )}
       </form>
+      {shooting && <ShotFrame target={shooting} onDone={() => { setShooting(null); load(); }} />}
       <section>
         <h2 className="mb-2 font-bold">지금 미션 {list.length}개</h2>
         <ul className="space-y-1 text-sm">
           {list.map((m) => (
             <li key={m.id} className="flex items-center gap-2">
+              {m.imageUrl ? <img src={m.imageUrl} alt="" className="h-10 w-14 rounded object-cover" /> : <span className="h-10 w-14 rounded bg-gray-100" />}
               <span className="flex-1">{m.emoji} <b>{m.id}</b> {m.title} · ({m.x}, {m.z}) {m.action}</span>
+              <button type="button" className="underline disabled:opacity-40" disabled={!!shooting} onClick={() => setShooting({ id: m.id, x: m.x, z: m.z, to: "missions" })}>3D 사진</button>
               <button type="button" className="underline" onClick={() => edit(m)}>수정</button>
               <button type="button" className="text-red-600 underline" onClick={() => remove(m)}>삭제</button>
             </li>

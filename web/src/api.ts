@@ -10,6 +10,8 @@ const USE_SERVER = import.meta.env.VITE_USE_API === "1";
 export type Mission = {
   id: string;
   spot: string;
+  name?: string;
+  imageUrl?: string | null;
   title: string;
   emoji: string;
   description: string;

@@ -15,14 +15,14 @@ class MissionController {
 
     enum Action { PHOTO, VISIT, GREET }
     record Mission(String id, String spot, String name, String emoji, String title, String description,
-                   int x, int z, Action action) {}
+                   int x, int z, Action action, String imageUrl) {}
 
     record NewMission(String spot, String name, String emoji, String title, String description,
                       Integer x, Integer z, Action action) {}
     record Position(Double x, Double z, Action action) {}
     record Item(String id, String spot, String name, String emoji, String title, String description,
                 int x, int z, Action action, Double distanceMeters, boolean nearby,
-                boolean done, OffsetDateTime completedAt) {}
+                boolean done, OffsetDateTime completedAt, String imageUrl) {}
     record Today(LocalDate date, int totalCount, long doneCount, int radiusMeters,
                  String recommendedId, List<Item> items) {}
     record Completion(String id, boolean done, boolean newlyCompleted, OffsetDateTime completedAt) {}
@@ -69,6 +69,26 @@ class MissionController {
         var e = entry(id);
         e.set(clean(n));
         return entries.save(e).toMission();
+    }
+
+    @PostMapping(value="/{id}/photo", consumes="multipart/form-data")
+    @org.springframework.transaction.annotation.Transactional
+    public Mission setPhoto(@RequestHeader(value="X-Admin-Token", required=false) String token,
+                            @PathVariable String id, @RequestPart org.springframework.web.multipart.MultipartFile photo) {
+        admin.check(token);
+        var e = entry(id);
+        e.photo = com.kmu.api.campus.ReportPhoto.upload(photo);
+        return entries.saveAndFlush(e).toMission();
+    }
+
+    @GetMapping("/{id}/photo")
+    @org.springframework.transaction.annotation.Transactional(readOnly=true)
+    public ResponseEntity<byte[]> photo(@PathVariable String id) {
+        var e = entry(id);
+        if (e.photo == null) return ResponseEntity.notFound().build();
+        var p = (com.kmu.api.campus.ReportPhoto) org.hibernate.Hibernate.unproxy(e.photo);
+        return ResponseEntity.ok().contentType(org.springframework.http.MediaType.parseMediaType(p.type()))
+                .header("X-Content-Type-Options","nosniff").body(p.bytes());
     }
 
     @DeleteMapping("/{id}")
@@ -128,7 +148,8 @@ class MissionController {
         Double d = pos == null ? null : distance(m, pos);
         return new Item(m.id, m.spot, m.name, m.emoji, m.title, m.description, m.x, m.z,
                 m.action, d, d != null && d <= RADIUS, p != null && p.completedAt != null,
-                p == null || p.completedAt == null ? null : p.completedAt.atZoneSameInstant(SEOUL).toOffsetDateTime());
+                p == null || p.completedAt == null ? null : p.completedAt.atZoneSameInstant(SEOUL).toOffsetDateTime(),
+                m.imageUrl);
     }
 
     @GetMapping

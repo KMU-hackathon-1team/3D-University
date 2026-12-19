@@ -7,13 +7,16 @@ import javax.imageio.stream.MemoryCacheImageInputStream;
 import java.io.IOException;
 
 @Entity
-class ReportPhoto {
+public class ReportPhoto {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     Long id;
     String type;
     @Column(length = 5242880)
     byte[] bytes;
-    static ReportPhoto upload(MultipartFile file) {
+    public String type() { return type; }
+    public byte[] bytes() { return bytes; }
+
+    public static ReportPhoto upload(MultipartFile file) {
         var image = new ReportPhoto();
 
         try (var stream = new MemoryCacheImageInputStream(file.getInputStream())) {
