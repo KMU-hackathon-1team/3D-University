@@ -4,6 +4,7 @@ import { Sky } from '@react-three/drei'
 import { Physics } from '@react-three/rapier'
 import { attachInput, mode as inputMode } from './input'
 import { setTerrain } from './terrain'
+import { PLAZAS, applyPathFixes } from './scene/manual'
 import { Buildings } from './buildings/Buildings'
 import type { Building } from './buildings/kit'
 import { Player } from './scene/Player'
@@ -26,8 +27,9 @@ export default function App() {
     const get = (f: string) => fetch(BASE + f).then((r) => r.json())
     Promise.all([get('meta.json'), get('buildings.json'), get('paths.json'), get('greens.json'), get('details.json'), get('terrain.json')]).then(([meta, buildings, paths, greens, details, terrain]) => {
       // 다른 요소들이 heightAt을 쓰기 전에. 운동장·코트는 평평하게
-      setTerrain(terrain, details.lines.filter((l: { kind: string }) => l.kind.startsWith('pitch')).map((l: { points: [number, number][] }) => l.points))
-      setData({ meta, buildings, paths, greens, details })
+      const pitches = details.lines.filter((l: { kind: string }) => l.kind.startsWith('pitch')).map((l: { points: [number, number][] }) => l.points)
+      setTerrain(terrain, [...pitches, ...PLAZAS.map((p) => p.polygon)])
+      setData({ meta, buildings, paths: applyPathFixes(paths), greens, details })
     })
   }, [])
 
