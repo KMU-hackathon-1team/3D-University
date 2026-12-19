@@ -3,6 +3,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+ARG VITE_USE_API=
+ENV VITE_USE_API=$VITE_USE_API
 RUN npm run build
 
 FROM nginx:1.27-alpine

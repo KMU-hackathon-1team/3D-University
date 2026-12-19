@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { api, type Mission, type Today } from "../api";
 import { SPOTS } from "../constants/spots";
 import MapPick from "../components/admin/MapPick";
+import AdminTokenInput, { adminHeaders } from "../components/admin/AdminToken";
 
 const empty = { spot: "", name: "", emoji: "📍", title: "", description: "", action: "VISIT" };
 const START = { x: 70, z: 60 };
@@ -31,7 +32,7 @@ export default function AdminMissionPage() {
     setSaving(true);
     try {
       await api("missions", {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        method: "POST", headers: adminHeaders(),
         body: JSON.stringify({ ...form, x: Math.round(at.x), z: Math.round(at.z) }),
       });
       toast.success("미션을 추가했어요.");
@@ -48,6 +49,7 @@ export default function AdminMissionPage() {
     <main className="mx-auto max-w-lg space-y-6 p-6">
       <h1 className="text-2xl font-bold">미션 추가 (데모용)</h1>
       <Link className="text-sm underline" to="/admin/posts">게시글 쓰기</Link>
+      <AdminTokenInput />
       <form onSubmit={submit} className="space-y-3">
         <label className="block">장소
           <select className={input} value={form.spot} onChange={(e) => pick(e.target.value)}>
