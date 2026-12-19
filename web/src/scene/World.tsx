@@ -6,7 +6,7 @@ import { RigidBody, TrimeshCollider, useRapier } from '@react-three/rapier'
 import { gridX, gridZ, heightAt, buildingBase, terrain } from '../terrain'
 import { SCENE_MODE } from '../sceneMode'
 import * as THREE from 'three'
-import { centroid, contains, type Building, type XZ } from '../buildings/kit'
+import { centroid, contains, inset, type Building, type XZ } from '../buildings/kit'
 import { focus } from './Player'
 
 export const BASE = import.meta.env.BASE_URL + 'data/'
@@ -161,45 +161,60 @@ const LABEL_RANGE = 250
 const _v = new THREE.Vector3(), _d = new THREE.Vector3()
 
 /**
- * 건물 이름표: 그 건물이 지금 화면에서 실제로 보일 때만 표시.
- * 거리·화면 밖은 매 프레임, 가림 여부는 물리 엔진 광선(카메라 → 건물 지붕 가운데·모서리들)으로 프레임마다 몇 개씩 돌아가며 검사
+ * 건물 이름표: 이름표 자리(지붕 바로 위)가 다른 건물·모델·지형에 가리지 않을 때만 표시.
+ * 지붕 높이는 OSM 높이가 아니라 실제 충돌체(GLB 모델 포함)를 위에서 내려다본 광선으로 잼 (모델은 늦게 실려서 충돌체 수가 바뀌면 다시 잼).
+ * 가림 여부는 카메라 → 이름표 자리 광선으로 프레임마다 몇 개씩 돌아가며 검사.
+ * 광선이 그 건물 자기 자신(외곽선 4m 안)에 먼저 닿는 건 가린 것으로 치지 않음 (가까이서 올려다볼 때)
  */
 export function Labels({ buildings }: { buildings: Building[] }) {
   const { camera } = useThree()
   const { world, rapier } = useRapier()
   const named = useMemo(
     () => buildings.filter((b) => b.name).map((b) => {
-      const fp = b.footprint
-      const [cx, cz] = centroid(fp)
-      const base = buildingBase(fp), top = base + b.height
-      // 보이는지 확인할 점들: 지붕 가운데 위, 모서리를 바깥으로 1.5m 밀어 위·아래 높이
-      const samples = [new THREE.Vector3(cx, top + 0.6, cz)]
-      for (const [x, z] of fp) {
-        const dx = x - cx, dz = z - cz, l = Math.hypot(dx, dz) || 1
-        const ox = x + (dx / l) * 1.5, oz = z + (dz / l) * 1.5
-        samples.push(new THREE.Vector3(ox, base + 2, oz), new THREE.Vector3(ox, top - 1, oz))
+      const [cx, cz] = centroid(b.footprint)
+      // GLB 모델은 OSM 외곽선보다 조금 클 수 있어 4m 넓힌 외곽선을 '자기 자신'으로 봄
+      return {
+        id: b.id, name: b.name!, seen: false,
+        pos: new THREE.Vector3(cx, buildingBase(b.footprint) + b.height + 6, cz),
+        probes: [[cx, cz] as XZ, ...inset(b.footprint, 3)],
+        self: inset(b.footprint, -4),
       }
-      return { id: b.id, name: b.name!, pos: new THREE.Vector3(cx, top + 6, cz), samples, seen: false }
     }),
     [buildings],
   )
   const refs = useRef<(HTMLDivElement | null)[]>([])
+  const groups = useRef<(THREE.Group | null)[]>([])
+  const colliders = useRef(-1)
   const turn = useRef(0)
   const frustum = useMemo(() => new THREE.Frustum(), [])
   const m = useMemo(() => new THREE.Matrix4(), [])
   useFrame(() => {
     const eye = camera.position
-    const visibleFrom = (p: THREE.Vector3) => {
-      _d.copy(p).sub(eye)
+    if (world.colliders.len() !== colliders.current) {
+      colliders.current = world.colliders.len()
+      named.forEach((l, i) => {
+        let top = -Infinity
+        for (const [x, z] of l.probes) {
+          const hit = world.castRay(new rapier.Ray({ x, y: 1000, z }, { x: 0, y: -1, z: 0 }), 2000, true, rapier.QueryFilterFlags.EXCLUDE_KINEMATIC)
+          if (hit) top = Math.max(top, 1000 - hit.timeOfImpact)
+        }
+        if (top > -Infinity) l.pos.y = top + 4
+        groups.current[i]?.position.copy(l.pos)
+      })
+    }
+    const visible = (l: (typeof named)[number]) => {
+      _d.copy(l.pos).sub(eye)
       const dist = _d.length()
       _d.divideScalar(dist)
       const hit = world.castRay(new rapier.Ray(eye, _d), dist, true, rapier.QueryFilterFlags.EXCLUDE_KINEMATIC)
-      return !hit || hit.timeOfImpact > dist - 0.5
+      if (!hit || hit.timeOfImpact > dist - 0.5) return true
+      _v.copy(eye).addScaledVector(_d, hit.timeOfImpact)
+      return contains(l.self, _v.x, _v.z)
     }
     // 가림 검사는 프레임마다 3개씩 돌아가며 (성능)
     for (let k = 0; k < Math.min(3, named.length); k++) {
       const l = named[turn.current++ % named.length]
-      l.seen = l.pos.distanceTo(eye) < LABEL_RANGE && l.samples.some(visibleFrom)
+      l.seen = l.pos.distanceTo(eye) < LABEL_RANGE && visible(l)
     }
     frustum.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     named.forEach((l, i) => {
@@ -210,9 +225,11 @@ export function Labels({ buildings }: { buildings: Building[] }) {
   return (
     <>
       {named.map((l, i) => (
-        <Html key={l.id} position={l.pos} center zIndexRange={[10, 0]}>
-          <div ref={(el) => { refs.current[i] = el }} className="label" style={{ display: 'none' }}>{l.name}</div>
-        </Html>
+        <group key={l.id} ref={(g) => { groups.current[i] = g }} position={l.pos}>
+          <Html center zIndexRange={[10, 0]}>
+            <div ref={(el) => { refs.current[i] = el }} className="label" style={{ display: 'none' }}>{l.name}</div>
+          </Html>
+        </group>
       ))}
     </>
   )

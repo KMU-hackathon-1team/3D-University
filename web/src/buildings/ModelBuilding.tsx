@@ -26,7 +26,7 @@ export function ModelBuilding({ files, ground, offsetY = 0, collide = false }: {
       const mat = m.material as THREE.MeshStandardMaterial
       if (mat.isMeshStandardMaterial && !mat.map && mat.metalness >= 0.99) { mat.metalness = 0; mat.roughness = 0.85 }
     })
-    return { group, offset: placement([group], ground, offsetY), col: collide ? trimeshOf(group) : null }
+    return { group, offset: placement([group], ground, offsetY), col: collide ? trimeshOf(group, true) : null }
   }, [gltfs, ground, offsetY, collide])
   return (
     <group position={offset}>
@@ -79,7 +79,7 @@ function boundsOf(root: THREE.Object3D) {
   return box
 }
 
-/** 충돌용 삼각형: 일반 메시만 (인스턴싱된 창틀·난간 같은 작은 반복 부품은 빼서 가볍게). 일반 메시가 없는 모델은 인스턴스까지 */
+/** 충돌용 삼각형. instances=false면 일반 메시만 (일반 메시가 없으면 인스턴스까지). 건물 모델은 벽·창 대부분이 인스턴싱이라 true로 불러야 벽이 막히고 이름표 가림 광선에도 걸림 */
 function trimeshOf(root: THREE.Object3D, instances = false): { v: Float32Array; idx: Uint32Array } {
   const v: number[] = [], idx: number[] = [], p = new THREE.Vector3(), im = new THREE.Matrix4(), w = new THREE.Matrix4()
   root.traverse((o) => {
