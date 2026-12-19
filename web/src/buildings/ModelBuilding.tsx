@@ -48,19 +48,24 @@ function placement(roots: THREE.Object3D[], ground: number, offsetY = 0) {
 // 땅 맞춤에서 뺄 부품: 나무·울타리·난간·가로등 (윗면이 땅이 아님)
 const NOT_GROUND = /leaves|wood|hedge|twig|tree|rail|fence|vine|brush|ginkgo|rock|lamp/
 /**
- * 건물 모델이 놓일 자리의 부지(마당·도로·계단 GLB) 윗면 삼각형들 (장면 좌표). 건물 본체(첫 파일)·-core는 뺌.
+ * 건물 모델이 놓일 자리의 부지(마당·도로·계단 GLB) 윗면 삼각형들 (장면 좌표). 건물 본체(첫 파일)·-core·인스턴싱 부품은 뺌 (body면 본체만, all이면 다).
  * 원본 장면은 옮기지 않고 행렬만 읽음
  */
-export function siteTriangles(scenes: THREE.Object3D[], files: string[], ground: number, offsetY?: number, body = false) {
-  const out: number[] = [], p = new THREE.Vector3()
+export function siteTriangles(scenes: THREE.Object3D[], files: string[], ground: number, offsetY?: number, part: 'site' | 'body' | 'all' = 'site') {
+  const out: number[] = [], p = new THREE.Vector3(), im = new THREE.Matrix4(), w = new THREE.Matrix4()
   const off = placement(scenes, ground, offsetY)
   scenes.forEach((s, k) => {
-    if ((k === 0 || files[k].includes('-core')) !== body) return // body면 반대로 건물 본체만
+    const isBody = k === 0 || files[k].includes('-core')
+    if (part !== 'all' && isBody !== (part === 'body')) return // body: 건물 본체만, site: 부지만
     s.traverse((o) => {
-      const m = o as THREE.Mesh
-      if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh || NOT_GROUND.test(m.name)) return
+      const m = o as THREE.InstancedMesh
+      // 인스턴싱 부품(계단 디딤돌 등)은 all일 때만: 부지 맞춤에 넣으면 벤치 같은 작은 부품 위까지 땅이 올라옴
+      if (!m.isMesh || (m.isInstancedMesh && part !== 'all') || NOT_GROUND.test(m.name)) return
       const pos = m.geometry.getAttribute('position'), ix = m.geometry.getIndex(), n = ix ? ix.count : pos.count
-      for (let i = 0; i < n; i++) { p.fromBufferAttribute(pos, ix ? ix.getX(i) : i).applyMatrix4(m.matrixWorld).add(off); out.push(p.x, p.y, p.z) }
+      for (let c = 0; c < (m.isInstancedMesh ? m.count : 1); c++) {
+        if (m.isInstancedMesh) { m.getMatrixAt(c, im); w.multiplyMatrices(m.matrixWorld, im) } else w.copy(m.matrixWorld)
+        for (let i = 0; i < n; i++) { p.fromBufferAttribute(pos, ix ? ix.getX(i) : i).applyMatrix4(w).add(off); out.push(p.x, p.y, p.z) }
+      }
     })
   })
   return out
