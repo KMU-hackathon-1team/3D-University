@@ -95,6 +95,21 @@ class ApiApplicationTests {
     }
 
     @Test
+    void placePosts() throws Exception {
+        String base = "/api/places/1";
+        var cookie = mvc.perform(get(base)).andReturn().getResponse().getCookie("campus_visitor");
+        String body = """
+            {"text":"잔디가 좋아요","tag":"친구랑","x":115,"z":35}
+            """;
+        mvc.perform(post(base+"/posts").cookie(cookie).contentType("application/json").content(body.replace("115","0")))
+                .andExpect(status().isConflict());
+        mvc.perform(post(base+"/posts").cookie(cookie).contentType("application/json").content(body))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.author").value("나"));
+        mvc.perform(get(base)).andExpect(jsonPath("$.posts[1].text").value("[친구랑] 잔디가 좋아요"))
+                .andExpect(jsonPath("$.posts[1].author").value("익명"));
+    }
+
+    @Test
     void dailyMissions() throws Exception {
         String base = "/api/missions";
         var me = mvc.perform(get(base).param("x","74").param("z","-33"))
@@ -102,16 +117,11 @@ class ApiApplicationTests {
                 .andExpect(jsonPath("$.items.length()").value(5))
                 .andReturn().getResponse().getCookie("campus_visitor");
         mvc.perform(get(base).param("x","0")).andExpect(status().isBadRequest());
-        String start = base + "/m1/start", complete = base + "/m1/complete";
-        String photo = "{\"x\":110,\"z\":214,\"action\":\"PHOTO\"}";
-        mvc.perform(put(start).contentType("application/json").content(photo)).andExpect(status().isUnauthorized());
-        mvc.perform(put(start).cookie(me).contentType("application/json").content("{\"x\":111,\"z\":214}"))
+        String complete = base + "/m1/complete";
+        String photo = "{\"x\":113,\"z\":214,\"action\":\"PHOTO\"}";
+        mvc.perform(put(complete).contentType("application/json").content(photo)).andExpect(status().isUnauthorized());
+        mvc.perform(put(complete).cookie(me).contentType("application/json").content("{\"x\":114,\"z\":214}"))
                 .andExpect(jsonPath("$.code").value("OUT_OF_RANGE"));
-        mvc.perform(put(complete).cookie(me).contentType("application/json").content(photo))
-                .andExpect(jsonPath("$.code").value("MISSION_NOT_STARTED"));
-        for (int i=0;i<2;i++)
-            mvc.perform(put(start).cookie(me).contentType("application/json").content(photo))
-                    .andExpect(jsonPath("$.started").value(true));
         mvc.perform(put(complete).cookie(me).contentType("application/json").content(photo.replace("PHOTO","GREET")))
                 .andExpect(jsonPath("$.code").value("INVALID_ACTION"));
         for (int i=0;i<2;i++)

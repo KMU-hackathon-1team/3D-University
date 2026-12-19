@@ -10,6 +10,7 @@ if (startCam) { free.yaw = startCam[3] ?? 0; free.pitch = startCam[4] ?? -0.3 }
 
 export function attachInput(canvas: HTMLElement, onToggle: (m: 'walk' | 'free') => void) {
   const down = (e: KeyboardEvent) => {
+    if ((e.target as HTMLElement).closest?.('input, textarea')) return // 글 쓰는 중엔 캐릭터 조작 안 함
     keys[e.code] = true
     if (e.code === 'KeyF' && !e.repeat) {
       mode.current = mode.current === 'walk' ? 'free' : 'walk'

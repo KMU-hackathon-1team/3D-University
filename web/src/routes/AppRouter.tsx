@@ -57,7 +57,7 @@ export default function AppRouter() {
         element={<OnboardingPage onStart={handleStart} />}
       />
 
-      <Route path="/explore" element={<App />} />
+      <Route path="/explore" element={<App places={places} />} />
       <Route path="/places/:id" element={<PlaceDetailPage />} />
       <Route path="/report" element={<ReportPage />} />
 

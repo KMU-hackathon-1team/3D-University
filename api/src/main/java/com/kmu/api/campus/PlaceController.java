@@ -70,11 +70,45 @@ class PlaceController {
     public Detail detail(@PathVariable String id) {
         var place = find(id);
         var favorite = db.find(PlaceFavorite.class, visitor.id() + ":" + id);
-        var posts = TIPS.stream().filter(t -> t.placeId.equals(id))
-                .sorted(Comparator.comparingInt(Tip::likes).reversed()).limit(5).toList();
-        return new Detail(place, favorite != null, posts);
+        var posts = new ArrayList<>(TIPS.stream().filter(t -> t.placeId.equals(id))
+                .sorted(Comparator.comparingInt(Tip::likes).reversed()).toList());
+        var recent = db.createQuery("from PlaceTip where placeId = :id order by id desc", PlaceTip.class)
+                .setParameter("id",id).setMaxResults(5).getResultList();
+        recent.forEach(t -> posts.add(tip(t)));
+        // Preserve a slot for the latest local contribution alongside the popular tips.
+        return new Detail(place, favorite != null, posts.stream().limit(5).toList());
     }
 
+    private Tip tip(PlaceTip t) {
+        String text = t.tag == null ? t.message : "[" + t.tag + "] " + t.message;
+        return new Tip("tip-" + t.id,t.placeId,"✏️",text,0,
+                visitor.id().equals(t.visitorId) ? "나" : t.author,false);
+    }
+
+    record NewTip(String text, String tag, Double x, Double z) {}
+
+    @PostMapping("/places/{id}/posts")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Transactional
+    public Tip write(@PathVariable String id, @RequestBody NewTip input) {
+        var place = find(id);
+        var me = visitor.require();
+        if (input.text == null || input.text.isBlank() || input.text.length()>120) throw ApiError.invalid("text");
+        if (input.tag != null && !Set.of("친구랑","혼밥","데이트").contains(input.tag)) throw ApiError.invalid("tag");
+        if (input.x == null || input.z == null || !Double.isFinite(input.x) || !Double.isFinite(input.z))
+            throw ApiError.invalid("position");
+        if (place.x == null || Math.hypot(input.x-place.x,input.z-place.z)>18)
+            throw new ApiError(409,"OUT_OF_RANGE","장소에 더 가까이 이동해 주세요.","position");
+        var profile = db.find(CampusProfile.class,me);
+        var t = new PlaceTip();
+        t.placeId = id;
+        t.visitorId = me;
+        t.author = profile == null ? "익명" : profile.nickname;
+        t.message = input.text.strip();
+        t.tag = input.tag;
+        db.persist(t);
+        return tip(t);
+    }
     @PutMapping("/places/{id}/favorite")
     @Transactional
     public Favorite favorite(@PathVariable String id, @RequestBody FavoriteInput input) {

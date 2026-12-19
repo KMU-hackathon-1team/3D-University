@@ -1,14 +1,11 @@
 import { useEffect, useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { ChevronLeft, Crown, Gamepad2, Heart } from "lucide-react";
-import type { Place } from "../types/place";
-import { api, put } from "../api";
+
+import { api, put, type Detail } from "../api";
 import { toast } from "sonner";
 import { SPOTS } from "../constants/spots";
 import { placeCategories } from "../constants/placeCategories";
-
-type Tip = { id: string; emoji: string; text: string; likes: number; author: string; senior: boolean };
-type Detail = { place: Place; posts: Tip[]; liked: boolean };
 
 /** 03' 장소 상세: 대표 사진 + 바텀시트 (Figma). 사진이 없으면 3D에서 찍은 장면(public/shots) */
 export default function PlaceDetailPage() {

@@ -6,8 +6,10 @@ import { SPOTS } from "./constants/spots";
 export type Mission = {
   id: string; spot: string; title: string; emoji: string; description: string;
   x: number; z: number; action: "PHOTO" | "GREET" | "VISIT";
-  started: boolean; done: boolean;
+  done: boolean;
 };
+export type Tip = { id: string; emoji: string; text: string; likes: number; author: string; senior: boolean };
+export type Detail = { place: Place; posts: Tip[]; liked: boolean };
 export type Today = {
   date: string; items: Mission[]; recommendedId: string | null;
   doneCount: number; totalCount: number; radiusMeters: number;

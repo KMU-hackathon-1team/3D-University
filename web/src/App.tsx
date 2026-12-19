@@ -1,4 +1,5 @@
-import MissionPrompt from './components/game/MissionPrompt'
+import GameOverlay from './components/game/GameOverlay'
+import type { Place } from './types/place'
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
 import { Environment, Sky, useProgress } from '@react-three/drei'
@@ -34,7 +35,7 @@ function Input({ onMode }: { onMode: (m: 'walk' | 'free') => void }) {
   return null
 }
 
-export default function App() {
+export default function App({ places }: { places: Place[] }) {
   const [data, setData] = useState<Data | null>(null)
   const [mode, setMode] = useState<'walk' | 'free'>(inputMode.current)
   const navigate = useNavigate()
@@ -112,7 +113,7 @@ export default function App() {
         <X size={20} aria-hidden="true" />
       </button>
       {mode === 'walk' && <TouchControls />}
-      {!SHOT && !loading && mode === 'walk' && <MissionPrompt capture={() => capture.current()} />}
+      {!SHOT && !loading && mode === 'walk' && <GameOverlay places={places} capture={() => capture.current()} />}
       {loading && <Loading progress={data ? progress : 0} />}
     </div>
   )
