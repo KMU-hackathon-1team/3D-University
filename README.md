@@ -45,7 +45,10 @@ api/                      (예정) 백엔드
 
 - 건물/길: © OpenStreetMap contributors (ODbL)
 - 위성사진: Imagery © Esri (World Imagery)
-- 지형 고도: AWS Terrain Tiles (Mapzen, SRTM 등)
+- 지형 고도: AWS Terrain Tiles (Mapzen, SRTM 등). `web/public/data/terrain-kmu.json`(`scripts/import-kmu-terrain.mjs`로 생성, Source: kmu-campus-map)이 있으면 그 지형을 우선 씀
+- 건물 모델 19동 + 부지·도로 모델 (`web/public/models/`): Source: kmu-campus-map
+- 기본 화면은 상세 지형 + 모델만 보이는 모드. 예전 장면(위성 사진 땅, OSM 길·계단·나무)은 주소 뒤에 `?scene=legacy`
+- 하늘 HDRI kloofendal_48d_partly_cloudy_puresky, 잔디 텍스처 leafy_grass: Poly Haven (CC0)
 
 ## 특정 지점 바로 보기
 

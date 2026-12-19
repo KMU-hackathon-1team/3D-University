@@ -1,13 +1,15 @@
 // 지형 높이 공유: App이 terrain.json을 받아 setTerrain 한 뒤 모든 장면 요소가 heightAt으로 바닥 높이를 읽음
-export type Terrain = { nx: number; nz: number; pad: number; cellX: number; cellZ: number; heights: number[] }
+export type Terrain = { nx: number; nz: number; pad: number; cellX: number; cellZ: number; heights: number[]; sea?: number; source?: string; scale?: number }
 
 let T: Terrain | null = null
 let W = 0
-/** 고도차 배율: 고도 데이터의 높이차가 실제보다 커 보여서 줄임 (1 = 원본). 건물 바닥·계단·길은 이 값을 따라 다시 계산됨 */
+/** 고도차 배율: AWS 고도 데이터의 높이차가 실제보다 커 보여서 줄임 (1 = 원본). 건물 바닥·계단·길은 이 값을 따라 다시 계산됨.
+ *  지형 파일에 scale이 있으면 그 값 (terrain-kmu.json은 건물 모델 높이에 맞춰져 있어 1) */
 export const TERRAIN_SCALE = 0.8
 
 export function setTerrain(t: Terrain, flats: [number, number][][] = []) {
-  T = { ...t, heights: t.heights.map((h) => h * TERRAIN_SCALE) } // terrain.json 높이는 bbox 최저점이 0
+  const k = t.scale ?? TERRAIN_SCALE
+  T = { ...t, scale: k, heights: t.heights.map((h) => h * k) } // 높이는 bbox 최저점이 0
   W = t.nx + 1 + 2 * t.pad
   for (const f of flats) flatten(f)
 }

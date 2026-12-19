@@ -1,10 +1,13 @@
 import { Suspense, useEffect, useState } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
-import { Sky } from '@react-three/drei'
+import { Environment, Sky } from '@react-three/drei'
 import { Physics } from '@react-three/rapier'
 import { attachInput, mode as inputMode } from './input'
 import { setTerrain } from './terrain'
+import { KMU } from './sceneMode'
+import { PLAZAS, applyPathFixes } from './scene/manual'
 import { Buildings } from './buildings/Buildings'
+import { MODELS } from './buildings/models'
 import type { Building } from './buildings/kit'
 import { Player } from './scene/Player'
 import { FreeCam } from './scene/FreeCam'
@@ -24,10 +27,13 @@ export default function App() {
   const [mode, setMode] = useState<'walk' | 'free'>(inputMode.current)
   useEffect(() => {
     const get = (f: string) => fetch(BASE + f).then((r) => r.json())
-    Promise.all([get('meta.json'), get('buildings.json'), get('paths.json'), get('greens.json'), get('details.json'), get('terrain.json')]).then(([meta, buildings, paths, greens, details, terrain]) => {
+    Promise.all([get('meta.json'), get('buildings.json'), get('paths.json'), get('greens.json'), get('details.json'), // terrain-kmu.json이 있으면 그 지형, 없으면 AWS 지형
+      fetch(BASE + 'terrain-kmu.json').then((r) => r.json()).catch(() => get('terrain.json'))]).then(([meta, buildings, paths, greens, details, terrain]) => {
       // 다른 요소들이 heightAt을 쓰기 전에. 운동장·코트는 평평하게
-      setTerrain(terrain, details.lines.filter((l: { kind: string }) => l.kind.startsWith('pitch')).map((l: { points: [number, number][] }) => l.points))
-      setData({ meta, buildings, paths, greens, details })
+      const pitches = details.lines.filter((l: { kind: string }) => l.kind.startsWith('pitch')).map((l: { points: [number, number][] }) => l.points)
+      if (KMU) setTerrain(terrain) // 상세 지형 그대로 (모델이 이 높이에 맞춰져 있음)
+      else setTerrain(terrain, [...pitches, ...PLAZAS.map((p) => p.polygon)])
+      setData({ meta, buildings, paths: applyPathFixes(paths), greens, details })
     })
   }, [])
 
@@ -38,17 +44,19 @@ export default function App() {
         <Sky sunPosition={[120, 200, 80]} />
         <fog attach="fog" args={['#cfe0ee', 350, 1500]} />
         <Sun />
+        {/* 환경광: Poly Haven CC0 HDRI (모델 재질이 어둡지 않게) */}
+        <Suspense fallback={null}><Environment files={import.meta.env.BASE_URL + 'hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr'} environmentIntensity={0.6} /></Suspense>
         <Suspense fallback={null}>
           {data && (
             <>
               <Physics>
                 <Ground meta={data.meta} />
                 <Buildings buildings={data.buildings} />
-                <Streets paths={data.paths} details={data.details} buildings={data.buildings} />
+                {!KMU && <Streets paths={data.paths} details={data.details} buildings={data.buildings} />}
                 <Player />
+                <Labels buildings={KMU ? data.buildings.filter((b) => MODELS[b.id]) : data.buildings} />
               </Physics>
-              <Trees greens={data.greens} buildings={data.buildings} paths={data.paths} meta={data.meta} />
-              <Labels buildings={data.buildings} />
+              {!KMU && <Trees greens={data.greens} buildings={data.buildings} paths={data.paths} meta={data.meta} />}
             </>
           )}
         </Suspense>
@@ -62,7 +70,7 @@ export default function App() {
             : '화면 클릭 후 마우스로 시점 · WASD 이동 · Space/E 위 · Ctrl/Q 아래 · Shift 빠르게'}
           {' · Esc 마우스 해제'}
         </div>
-        <div className="attr">© OpenStreetMap contributors · Imagery © Esri · Terrain: AWS Terrain Tiles</div>
+        <div className="attr">© OpenStreetMap contributors{KMU ? '' : ' · Imagery © Esri'}</div>
       </div>
     </>
   )

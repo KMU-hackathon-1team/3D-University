@@ -3,7 +3,8 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { CuboidCollider, CylinderCollider, RigidBody, TrimeshCollider } from '@react-three/rapier'
 import * as THREE from 'three'
-import { contains, mergeSimple, plainMaterial, type Building, type XZ } from '../buildings/kit'
+import { PLAZAS } from './manual'
+import { capGeometry, contains, mergeSimple, plainMaterial, type Building, type XZ } from '../buildings/kit'
 import { densify, drape, heightAt } from '../terrain'
 import { ownedPaths } from '../buildings/Buildings'
 import type { PathData } from './World'
@@ -121,7 +122,8 @@ export function Streets({ paths, details, buildings }: { paths: PathData[]; deta
         zebra.push(cx - hx - wx, 0.09, cz - hz - wz, cx - hx + wx, 0.09, cz - hz + wz, cx + hx + wx, 0.09, cz + hz + wz, cx - hx - wx, 0.09, cz - hz - wz, cx + hx + wx, 0.09, cz + hz + wz, cx + hx - wx, 0.09, cz + hz - wz)
       }
     }
-    return { asphalt: drape(asphalt), paving: drape(paving), center: drape(upGeometry(center)), zebra: drape(upGeometry(zebra)) }
+    const plazas = mergeSimple(PLAZAS.map((p) => capGeometry(p.polygon, 0.07).toNonIndexed()))
+    return { plazas: drape(plazas), asphalt: drape(asphalt), paving: drape(paving), center: drape(upGeometry(center)), zebra: drape(upGeometry(zebra)) }
   }, [roads, walks, details])
 
   const side = THREE.DoubleSide
@@ -131,6 +133,7 @@ export function Streets({ paths, details, buildings }: { paths: PathData[]; deta
       <mesh geometry={geo.center} material={plainMaterial('#e8c547', { side })} />
       <mesh geometry={geo.paving} material={plainMaterial('#c8c0ae', { side })} receiveShadow />
       <Stairs steps={steps} />
+      <mesh geometry={geo.plazas} material={plainMaterial('#cbc4b4', { side })} receiveShadow />
       <mesh geometry={geo.zebra} material={plainMaterial('#f2f2ee', { side })} />
       <StreetFurniture roads={roads} walks={walks} details={details} buildings={buildings} />
     </>
