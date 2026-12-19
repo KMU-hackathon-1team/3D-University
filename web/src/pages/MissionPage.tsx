@@ -164,6 +164,9 @@ export default function MissionPage() {
                   isSelected ? "ring-[1.5px] ring-inset ring-[#568849]" : ""
                 }`}
               >
+                {m.imageUrl ? (
+                  <img src={m.imageUrl} alt="" className={`h-11 w-11 shrink-0 rounded-2xl object-cover ${m.done ? "opacity-50" : ""}`} />
+                ) : (
                 <div
                   className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${
                     m.done
@@ -173,6 +176,7 @@ export default function MissionPage() {
                 >
                   <Icon size={23} strokeWidth={1.8} aria-hidden="true" />
                 </div>
+                )}
 
                 <div className="min-w-0 flex-1">
                   <h2
@@ -185,7 +189,7 @@ export default function MissionPage() {
 
                   <p className="mt-1 flex items-center gap-1 text-[11px] text-[#948B84]">
                     <MapPin size={12} strokeWidth={1.8} aria-hidden="true" />
-                    {SPOTS[m.spot]?.name}
+                    {m.name ?? SPOTS[m.spot]?.name}
                   </p>
                 </div>
 

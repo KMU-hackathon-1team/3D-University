@@ -167,6 +167,7 @@ export default function MapPage({ places: initial }: { places: Place[] }) {
       {mission && (
         <div className="absolute inset-x-0 bottom-0 z-20 rounded-t-[28px] bg-white px-5 pt-3 pb-6 shadow-[0_-6px_24px_rgba(0,0,0,0.08)]">
           <button type="button" aria-label="미션 카드 닫기" onClick={() => setMissionId(null)} className="mx-auto mb-3 block h-1.5 w-12 cursor-pointer rounded-full bg-[#E4E0DC]" />
+          {mission.imageUrl && <img src={mission.imageUrl} alt="" className="mb-3 h-32 w-full rounded-2xl object-cover" />}
           <p className="text-xs font-bold text-green-700">{mission.emoji} 오늘의 미션{mission.done ? " · 완료" : ""}</p>
           <h2 className="mt-1 font-jua text-xl">{mission.title}</h2>
           <p className="mt-1 text-sm text-[#675A52]">{mission.description}</p>
