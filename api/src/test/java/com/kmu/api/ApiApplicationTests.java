@@ -133,4 +133,17 @@ class ApiApplicationTests {
                 .andExpect(jsonPath("$.recommendedId").value("m4")).andExpect(jsonPath("$.items.length()").value(4));
         mvc.perform(get(base)).andExpect(jsonPath("$.doneCount").value(0));
     }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void addMission() throws Exception {
+        String body = "{\"name\":\"본부관\",\"title\":\"본부관 앞 인사\",\"x\":115,\"z\":35,\"action\":\"GREET\"}";
+        mvc.perform(post("/api/missions").contentType("application/json").content(body))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.emoji").value("📍"));
+        mvc.perform(post("/api/missions").contentType("application/json").content(body.replace("115","null")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/missions").param("x","115").param("z","35"))
+                .andExpect(jsonPath("$.items.length()").value(6))
+                .andExpect(jsonPath("$.items[5].nearby").value(true));
+    }
 }

@@ -30,6 +30,8 @@ class MissionController {
                 "공학관 뒤 고양이 구역을 찾아가요",-150,-70,Action.VISIT)
     );
 
+    record NewMission(String spot, String name, String emoji, String title, String description,
+                      Integer x, Integer z, Action action) {}
     record Position(Double x, Double z, Action action) {}
     record Item(String id, String spot, String name, String emoji, String title, String description,
                 int x, int z, Action action, Double distanceMeters, boolean nearby,
@@ -41,10 +43,38 @@ class MissionController {
 
     private final MissionRepository repo;
     private final Visitor visitor;
+    private final MissionEntryRepository entries;
 
-    MissionController(MissionRepository repo, Visitor visitor) {
+    MissionController(MissionRepository repo, Visitor visitor, MissionEntryRepository entries) {
         this.repo = repo;
         this.visitor = visitor;
+        this.entries = entries;
+    }
+
+    private List<Mission> all() {
+        var list = new ArrayList<>(MISSIONS);
+        entries.findAll().forEach(e -> list.add(e.toMission()));
+        return list;
+    }
+
+    private static boolean blank(String s) { return s == null || s.isBlank() || s.length() > 100; }
+
+    // shortcut: 인증 없는 데모 데이터 입력용, 실제 운영 전엔 막거나 지우기
+    @PostMapping
+    @ResponseStatus(org.springframework.http.HttpStatus.CREATED)
+    public Mission add(@RequestBody NewMission n) {
+        if (blank(n.title()) || blank(n.name()))
+            throw new Failure(400,"INVALID_INPUT","장소 이름과 미션 제목을 써 주세요.","title");
+        if (n.x() == null || n.z() == null || Math.abs(n.x()) > 10000 || Math.abs(n.z()) > 10000)
+            throw new Failure(400,"INVALID_INPUT","캠퍼스 좌표 x와 z를 함께 보내 주세요.","position");
+        if (n.description() != null && n.description().length() > 255)
+            throw new Failure(400,"INVALID_INPUT","설명은 255자까지 쓸 수 있어요.","description");
+        if (n.action() == null)
+            throw new Failure(400,"INVALID_INPUT","수행 동작을 골라 주세요.","action");
+        var clean = new NewMission(blank(n.spot()) ? "custom" : n.spot().trim(), n.name().trim(),
+                blank(n.emoji()) ? "📍" : n.emoji().trim(), n.title().trim(),
+                n.description() == null ? "" : n.description().trim(), n.x(), n.z(), n.action());
+        return entries.save(new MissionEntry(clean)).toMission();
     }
 
     static class Failure extends RuntimeException {
@@ -63,7 +93,7 @@ class MissionController {
     }
 
     private Mission mission(String id) {
-        return MISSIONS.stream().filter(m -> m.id.equals(id)).findFirst()
+        return all().stream().filter(m -> m.id.equals(id)).findFirst()
                 .orElseThrow(() -> new Failure(404,"MISSION_NOT_FOUND","존재하지 않는 미션입니다.","id"));
     }
 
@@ -95,7 +125,7 @@ class MissionController {
         Map<String,MissionProgress> progress = new HashMap<>();
         repo.findByVisitorIdAndDay(visitor.id(), day).forEach(p -> progress.put(p.missionId, p));
         Position pos = x == null && z == null ? null : new Position(x,z,null);
-        var all = MISSIONS.stream().map(m -> item(m,pos,progress.get(m.id))).toList();
+        var all = all().stream().map(m -> item(m,pos,progress.get(m.id))).toList();
         String next = all.stream().filter(i -> !i.done)
                 .min(Comparator.comparingDouble(i -> i.distanceMeters == null ? 0 : i.distanceMeters))
                 .map(Item::id).orElse(null);
