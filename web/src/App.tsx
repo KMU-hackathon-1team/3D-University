@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { X } from 'lucide-react'
 import { spotFromUrl } from './constants/spots'
 import TouchControls from './components/game/TouchControls'
+import GameOverlay from './components/game/GameOverlay'
 import { SHOT, Snapshots } from './scene/Snapshots'
 import { Physics } from '@react-three/rapier'
 import { attachInput, mode as inputMode } from './input'
@@ -105,6 +106,7 @@ export default function App() {
         <X size={20} aria-hidden="true" />
       </button>
       {mode === 'walk' && <TouchControls />}
+      {mode === 'walk' && !loading && !SHOT && <GameOverlay />}
       {loading && <Loading progress={data ? progress : 0} />}
     </div>
   )

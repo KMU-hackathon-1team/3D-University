@@ -18,7 +18,7 @@ body,
   position: absolute;
   right: 64px;
   left: 12px;
-  top: 12px;
+  top: 124px; /* 미니맵 아래 */
   padding: 8px 12px;
   background: rgba(0, 0, 0, 0.55);
   color: #fff;
