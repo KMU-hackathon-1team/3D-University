@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { heightAt } from '../terrain'
 import { useFrame, useThree } from '@react-three/fiber'
+import { useGLTF } from '@react-three/drei'
 import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from '@react-three/rapier'
 import * as THREE from 'three'
 import { keys, look, mode } from '../input'
@@ -8,6 +9,14 @@ import { keys, look, mode } from '../input'
 export const SPAWN = { x: 115, y: 3, z: 35 } // 본부관 앞 (y는 땅 높이를 읽은 뒤 정함)
 /** 플레이어(걷기 모드) 또는 자유 카메라 위치. 라벨 거리·그림자 중심에 씀 */
 export const focus = new THREE.Vector3(SPAWN.x, 0, SPAWN.z)
+
+const MODELS = { rabbit: 'bunny_3d_2.glb', cat: 'cat_3d.glb' }
+// 온보딩에서 고른 캐릭터 (없거나 깨졌으면 토끼)
+function chosen(): keyof typeof MODELS {
+  try { return JSON.parse(localStorage.getItem('onboardingProfile') ?? '')?.character === 'cat' ? 'cat' : 'rabbit' } catch { return 'rabbit' }
+}
+const SCALE = 0.62 // 모델 키 ~2.9 → 캡슐 높이 1.8에 맞춤
+const FOOT = -0.9 // 캡슐 바닥 (반높이 0.5 + 반지름 0.4)
 
 const fwd = new THREE.Vector3(), right = new THREE.Vector3(), dir = new THREE.Vector3(), target = new THREE.Vector3()
 
@@ -17,6 +26,16 @@ export function Player() {
   const { camera } = useThree()
   const vy = useRef(0)
   const camY = useRef<number | null>(null)
+  const model = useRef<THREE.Group>(null)
+  const { scene } = useGLTF(import.meta.env.BASE_URL + 'models/' + MODELS[chosen()])
+  const char = useMemo(() => {
+    const c = scene.clone()
+    c.traverse((o) => { o.castShadow = true })
+    // 클립이 없는 모델이라 부위 메시를 직접 흔들어 걷게 함 (원래 위치 기억)
+    const part = (n: string) => { const o = c.getObjectByName(n); return o ? { o, p: o.position.clone() } : null }
+    return { c, parts: { fl: part('foot_L'), fr: part('foot_R'), al: part('arm_L'), ar: part('arm_R') } }
+  }, [scene])
+  const phase = useRef(0), amp = useRef(0)
   const ctrl = useRef<ReturnType<typeof world.createCharacterController> | null>(null)
   // effect 안에서 생성: StrictMode의 cleanup→재실행에도 해제된 컨트롤러를 쓰지 않게
   useMemo(() => { SPAWN.y = heightAt(SPAWN.x, SPAWN.z) + 2 }, [])
@@ -51,6 +70,28 @@ export function Player() {
     let next = { x: p.x + m.x, y: p.y + m.y, z: p.z + m.z }
     if (next.y < heightAt(next.x, next.z) - 10) next = { ...SPAWN } // 떨어지면 리스폰
     rb.setNextKinematicTranslation(next)
+
+    // 걷기 모션: 이동 방향으로 몸 돌리고, 발·팔 앞뒤로 흔들고, 몸을 살짝 통통·뒤뚱
+    const g = model.current
+    if (g) {
+      const moving = dir.lengthSq() > 0
+      amp.current = THREE.MathUtils.damp(amp.current, moving ? 1 : 0, 10, dt)
+      if (moving) {
+        phase.current += dt * (speed > 6 ? 16 : 11)
+        const yaw = Math.atan2(dir.x, dir.z)
+        let d = yaw - g.rotation.y
+        d = Math.atan2(Math.sin(d), Math.cos(d)) // 가까운 쪽으로 회전
+        g.rotation.y += d * Math.min(1, dt * 12)
+      }
+      const a = amp.current, sn = Math.sin(phase.current)
+      g.position.y = FOOT + Math.abs(sn) * 0.08 * a
+      g.rotation.z = sn * 0.08 * a
+      const { fl, fr, al, ar } = char.parts
+      if (fl) fl.o.position.set(fl.p.x, fl.p.y + Math.max(0, sn) * 0.15 * a, fl.p.z + sn * 0.25 * a)
+      if (fr) fr.o.position.set(fr.p.x, fr.p.y + Math.max(0, -sn) * 0.15 * a, fr.p.z - sn * 0.25 * a)
+      if (al) al.o.position.set(al.p.x, al.p.y, al.p.z - sn * 0.15 * a)
+      if (ar) ar.o.position.set(ar.p.x, ar.p.y, ar.p.z + sn * 0.15 * a)
+    }
     if (!walking) return
 
     focus.set(next.x, next.y, next.z)
@@ -70,10 +111,9 @@ export function Player() {
   return (
     <RigidBody ref={body} type="kinematicPosition" colliders={false} position={[SPAWN.x, SPAWN.y, SPAWN.z]}>
       <CapsuleCollider args={[0.5, 0.4]} />
-      <mesh castShadow>
-        <capsuleGeometry args={[0.4, 1, 4, 12]} />
-        <meshStandardMaterial color="#1f5fbf" />
-      </mesh>
+      <group ref={model} position={[0, FOOT, 0]} rotation={[0, Math.PI, 0]} scale={SCALE}>
+        <primitive object={char.c} />
+      </group>
     </RigidBody>
   )
 }
