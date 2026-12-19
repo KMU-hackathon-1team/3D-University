@@ -21,7 +21,7 @@ class PlaceController {
     record Favorite(boolean liked) {}
     record Receipt(long reportId, String status, Instant createdAt) {}
 
-    private static final Set<String> CATEGORIES = Set.of("food","date","cat","freeTime","solo","photo");
+    static final Set<String> CATEGORIES = Set.of("food","date","cat","freeTime","solo","photo");
     private static final Set<String> LANDMARKS = Set.of("gate","mirae","bugak","library","gonghak");
 
     private static final Map<String, PlaceInfo> PLACE_INFO = Map.of(
@@ -63,18 +63,18 @@ class PlaceController {
 
     @GetMapping("/places/{id}")
     @Transactional(readOnly=true)
-    public Detail detail(@PathVariable String id) {
+    public Detail detail(@PathVariable String id, @RequestParam(defaultValue="5") int limit) {
         var place = find(id);
         var favorite = db.find(PlaceFavorite.class, visitor.id() + ":" + id);
         var posts = new ArrayList<Tip>();
         var recent = db.createQuery("from PlaceTip where placeId = :id order by id desc", PlaceTip.class)
-                .setParameter("id",id).setMaxResults(5).getResultList();
+                .setParameter("id",id).setMaxResults(Math.clamp(limit, 1, 200)).getResultList();
         recent.forEach(t -> posts.add(tip(t)));
 
         return new Detail(
             place,
             favorite != null,
-            posts.stream().limit(5).toList(),
+            posts,
             "food".equals(place.category()) ? PLACE_INFO.get(place.name()) : null
         );
     }
@@ -85,7 +85,7 @@ class PlaceController {
                 visitor.id().equals(t.visitorId) ? "나" : t.author,false);
     }
 
-    record NewTip(String text, String tag, Double x, Double z) {}
+    record NewTip(String text, String tag, Double x, Double z, String category) {}
 
     @PostMapping("/places/{id}/posts")
     @ResponseStatus(HttpStatus.CREATED)
@@ -190,5 +190,91 @@ class PlaceController {
         if (photo != null) r.photo = ReportPhoto.upload(photo);
         db.persist(r);
         return new Receipt(r.id,"PENDING",r.createdAt);
+    }
+
+    // ---- /admin 페이지용 (관리자 토큰) ----
+    private PlaceReport report(String id) {
+        PlaceReport r = null;
+        if (id.startsWith("report-")) {
+            try { r = db.find(PlaceReport.class, Long.parseLong(id.substring(7))); } catch (NumberFormatException ignored) {}
+        }
+        if (r == null || !r.approved) throw new ApiError(404,"PLACE_NOT_FOUND","등록된 장소가 없습니다.","id");
+        return r;
+    }
+
+    private PlaceTip placeTip(String placeId, String tipId) {
+        PlaceTip t = null;
+        if (tipId.startsWith("tip-")) {
+            try { t = db.find(PlaceTip.class, Long.parseLong(tipId.substring(4))); } catch (NumberFormatException ignored) {}
+        }
+        if (t == null || !t.placeId.equals(placeId)) throw new ApiError(404,"POST_NOT_FOUND","없는 글입니다.","postId");
+        return t;
+    }
+
+    @PostMapping(value="/places/{id}/photo", consumes="multipart/form-data")
+    @Transactional
+    public Place setPhoto(@RequestHeader(value="X-Admin-Token", required=false) String token,
+                          @PathVariable String id, @RequestPart MultipartFile photo) {
+        admin.check(token);
+        var r = report(id);
+        r.photo = ReportPhoto.upload(photo);
+        db.flush();
+        return find(id);
+    }
+
+    @PatchMapping("/places/{id}")
+    @Transactional
+    public Place editPlace(@RequestHeader(value="X-Admin-Token", required=false) String token,
+                           @PathVariable String id, @RequestBody NewPlace in) {
+        admin.check(token);
+        var r = report(id);
+        if (in.name != null) {
+            if (in.name.isBlank() || in.name.length()>40) throw ApiError.invalid("name");
+            r.name = in.name.strip();
+        }
+        if (in.category != null) {
+            if (!CATEGORIES.contains(in.category)) throw ApiError.invalid("category");
+            r.category = in.category;
+        }
+        if (in.description != null) {
+            if (in.description.length()>200) throw ApiError.invalid("description");
+            r.memo = in.description.strip();
+        }
+        db.flush();
+        return find(id);
+    }
+
+    @DeleteMapping("/places/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    public void deletePlace(@RequestHeader(value="X-Admin-Token", required=false) String token, @PathVariable String id) {
+        admin.check(token);
+        var r = report(id);
+        db.createQuery("delete from PlaceTip where placeId = :id").setParameter("id", id).executeUpdate();
+        db.createQuery("delete from PlaceFavorite where favoriteKey like :k").setParameter("k", "%:" + id).executeUpdate();
+        db.remove(r);
+    }
+
+    record EditTip(String text, String category) {}
+
+    @PatchMapping("/places/{id}/posts/{postId}")
+    @Transactional
+    public Tip editPost(@RequestHeader(value="X-Admin-Token", required=false) String token,
+                        @PathVariable String id, @PathVariable String postId, @RequestBody EditTip in) {
+        admin.check(token);
+        var t = placeTip(id, postId);
+        if (in.text == null || in.text.isBlank() || in.text.length()>120) throw ApiError.invalid("text");
+        t.message = in.text.strip();
+        t.tag = null;
+        return tip(t);
+    }
+
+    @DeleteMapping("/places/{id}/posts/{postId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    public void deletePost(@RequestHeader(value="X-Admin-Token", required=false) String token,
+                           @PathVariable String id, @PathVariable String postId) {
+        admin.check(token);
+        db.remove(placeTip(id, postId));
     }
 }

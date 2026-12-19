@@ -1,4 +1,4 @@
-import type { Place, PlaceInfo } from "./types/place";
+import type { Place, PlaceCategory, PlaceInfo } from "./types/place";
 import type { OnboardingProfile } from "./types/user";
 import { getOnboardingProfile } from "./utils/onboarding";
 import { SPOTS } from "./constants/spots";
@@ -34,6 +34,7 @@ export type Pin = {
   text: string;
   likes: number;
   author: string;
+  category?: PlaceCategory | null;
 };
 export type Detail = {
   place: Place;

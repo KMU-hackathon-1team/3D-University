@@ -124,11 +124,11 @@ export async function mockApi(
   }
   if (route === "pins") {
     if (method !== "POST") return pins();
-    const { text, tag, x, z } = json(options);
+    const { text, tag, x, z, category } = json(options);
     if (!text?.trim() || text.length > 120) fail("글은 1~120자로 써 주세요.");
     if (!Number.isFinite(x) || !Number.isFinite(z))
       fail("위치를 알 수 없어요.");
-    return addPin(x, z, text.trim(), tag);
+    return addPin(x, z, text.trim(), tag, category);
   }
   if (route === "place-reports") {
     const body = options?.body as FormData;
